@@ -1,0 +1,25 @@
+[package]
+name = "vega-media"
+version = "0.1.0"
+description = "Convertisseur audio/vidéo de VegaTV, compilé en WebAssembly"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Versions figées : leur justesse a été mesurée sur des fichiers de référence (voir README).
+[dependencies]
+filmcraft-ac3 = "=0.9.0"
+filmcraft-aac = { version = "=0.9.0", default-features = false }
+oxideav-ac3 = { version = "=0.0.13", default-features = false }
+oxideav-core = "=0.1.44"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

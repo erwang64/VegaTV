@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:media": "cargo build --release --target wasm32-unknown-unknown --manifest-path media-core/Cargo.toml && node -e \"require('fs').copyFileSync('media-core/target/wasm32-unknown-unknown/release/vega_media.wasm','src/media/vega_media.wasm')\""
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",

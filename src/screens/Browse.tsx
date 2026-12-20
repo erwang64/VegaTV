@@ -1,4 +1,3 @@
-import { isTauri } from "@tauri-apps/api/core";
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Card } from "../components/Card";
 import { Combobox } from "../components/Combobox";
@@ -9,7 +8,6 @@ import { Rail } from "../components/Rail";
 import { percent, SyncScreen, type Sync } from "../components/SyncProgress";
 import { Avatar, Brand, Button } from "../components/ui";
 import { readCache, writeCache } from "../lib/cache";
-import { FFMPEG_INSTALL, hasFfmpeg } from "../lib/capabilities";
 import { loadCatalog, type Catalog, type Item } from "../lib/catalog";
 import type { Profile } from "../lib/profiles";
 import { filterByQuery } from "../lib/search";
@@ -73,7 +71,6 @@ export function Browse({
   // Défini pendant le téléchargement de la playlist.
   const [sync, setSync] = useState<Sync>();
   const [loaded, setLoaded] = useState(false);
-  const [ffmpegMissing, setFfmpegMissing] = useState(false);
   const [query, setQuery] = useState("");
   // La catégorie est liée à sa page : changer de page l'oublie.
   const [category, setCategory] = useState({ hash: "", id: "" });
@@ -127,10 +124,6 @@ export function Browse({
   }, [creds, reload]);
 
   useEffect(() => {
-    if (!isTauri()) hasFfmpeg().then((available) => setFfmpegMissing(!available));
-  }, []);
-
-  useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
     window.addEventListener("scroll", onScroll);
     return () => window.removeEventListener("scroll", onScroll);
@@ -172,7 +165,7 @@ export function Browse({
 
   // Premier téléchargement : tout l'écran montre l'avancement.
   if (sync && !updatedAt) return <SyncScreen sync={sync} />;
-  if (!loaded) return <Loading />;
+  if (!loaded || (!updatedAt && !error)) return <Loading />;
 
   return (
     <div className="min-h-dvh pb-16">
@@ -259,17 +252,6 @@ export function Browse({
         <p role="status" className="fixed right-4 bottom-4 z-30 rounded bg-panel px-4 py-2 text-sm tabular-nums shadow-xl">
           Actualisation de la playlist… {percent(sync)}%
         </p>
-      )}
-      {ffmpegMissing && (
-        <div role="status" className="fixed bottom-4 left-4 z-30 flex max-w-md items-start gap-3 rounded border border-amber-400/40 bg-panel px-4 py-3 text-sm shadow-xl">
-          <p>
-            FFmpeg n'est pas détecté : certaines chaînes et films resteront sans son. Installez-le avec{" "}
-            <code className="font-bold select-text">{FFMPEG_INSTALL}</code>, puis relancez le backend.
-          </p>
-          <button type="button" aria-label="Masquer" onClick={() => setFfmpegMissing(false)} className="text-lg leading-none">
-            ×
-          </button>
-        </div>
       )}
 
       {deferredQuery.length > 1 ? (
