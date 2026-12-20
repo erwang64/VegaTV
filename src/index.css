@@ -1,0 +1,31 @@
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
+
+@theme {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-night: #0b0d12;
+  --color-panel: #171a22;
+  --color-vega: #0cc0df;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-night text-white antialiased select-none;
+  }
+  button {
+    @apply cursor-pointer disabled:cursor-default;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-white;
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

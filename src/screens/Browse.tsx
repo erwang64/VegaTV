@@ -1,0 +1,423 @@
+import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Card } from "../components/Card";
+import { DetailModal, type Playback } from "../components/DetailModal";
+import { Hero } from "../components/Hero";
+import { LoadMore } from "../components/LoadMore";
+import { Rail } from "../components/Rail";
+import { Avatar, Brand, Button } from "../components/ui";
+import { loadCatalog, type Catalog, type Item } from "../lib/catalog";
+import type { Profile } from "../lib/profiles";
+import { authenticate, type AccountInfo, type Section, type XtreamCredentials } from "../lib/xtream";
+
+// mpegts.js est lourd : on ne le charge qu'au premier lancement d'une vidéo.
+const Player = lazy(() => import("../components/Player"));
+
+const SECTIONS: { section: Section; hash: string; label: string; tile: string }[] = [
+  { section: "live", hash: "#/live", label: "TV en direct", tile: "LIVE" },
+  { section: "vod", hash: "#/films", label: "Films", tile: "FILMS" },
+  { section: "series", hash: "#/series", label: "Séries", tile: "SÉRIES" },
+];
+
+type Catalogs = Partial<Record<Section, Catalog>>;
+
+function useHash() {
+  return useSyncExternalStore(
+    (notify) => {
+      window.addEventListener("hashchange", notify);
+      return () => window.removeEventListener("hashchange", notify);
+    },
+    () => window.location.hash,
+  );
+}
+
+const newest = (items: Item[]) => [...items].sort((a, b) => b.added - a.added);
+
+function byCategory(catalog: Catalog) {
+  const groups = new Map<string, Item[]>();
+  for (const item of catalog.items) {
+    const group = groups.get(item.categoryId);
+    if (group) group.push(item);
+    else groups.set(item.categoryId, [item]);
+  }
+  return catalog.categories.flatMap((category) => {
+    const items = groups.get(category.id);
+    return items ? [{ ...category, items }] : [];
+  });
+}
+
+export function Browse({
+  profile,
+  creds,
+  onSwitchProfile,
+  onPlaylists,
+}: {
+  profile: Profile;
+  creds: XtreamCredentials;
+  onSwitchProfile: () => void;
+  onPlaylists: () => void;
+}) {
+  const hash = useHash();
+  const page = SECTIONS.find((s) => s.hash === hash)?.section;
+  const [catalogs, setCatalogs] = useState<Catalogs>({});
+  const [account, setAccount] = useState<AccountInfo>();
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState("");
+  // La catégorie est liée à sa page : changer de page l'oublie.
+  const [category, setCategory] = useState({ hash: "", id: "" });
+  const [selected, setSelected] = useState<Item>();
+  const [playback, setPlayback] = useState<Playback>();
+  const [menu, setMenu] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setError("");
+    async function load() {
+      try {
+        const info = await authenticate(creds);
+        if (cancelled) return;
+        setAccount(info);
+        // L'un après l'autre : beaucoup de fournisseurs limitent les connexions simultanées.
+        for (const section of ["vod", "series", "live"] as const) {
+          const catalog = await loadCatalog(creds, section);
+          if (cancelled) return;
+          setCatalogs((previous) => ({ ...previous, [section]: catalog }));
+        }
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [creds, attempt]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 40);
+    window.addEventListener("scroll", onScroll);
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Changer de page (y compris avec « Précédent ») ferme ce qui est ouvert.
+  useEffect(() => {
+    setSelected(undefined);
+    setPlayback(undefined);
+    setQuery("");
+    window.scrollTo(0, 0);
+  }, [hash]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.fullscreenElement) return;
+      if (playback) setPlayback(undefined);
+      else setSelected(undefined);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [playback]);
+
+  const open = (item: Item) =>
+    item.section === "live"
+      ? setPlayback({ kind: "live", id: item.id, ext: item.ext, title: item.title })
+      : setSelected(item);
+
+  function chooseCategory(section: Section, id: string) {
+    const target = SECTIONS.find((s) => s.section === section)!.hash;
+    setCategory({ hash: target, id });
+    setQuery("");
+    window.location.hash = target;
+    window.scrollTo(0, 0);
+  }
+
+  return (
+    <div className="min-h-dvh pb-16">
+      <header
+        className={`fixed inset-x-0 top-0 z-30 flex flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 transition-colors sm:px-12 ${scrolled ? "bg-night" : "bg-linear-to-b from-night/90 to-transparent"}`}
+      >
+        <a href="#/" aria-label="Accueil">
+          <Brand compact />
+        </a>
+        <nav className="order-last flex w-full gap-6 text-sm font-semibold sm:order-none sm:w-auto">
+          {[{ hash: "#/", label: "Accueil" }, ...SECTIONS].map((link) => {
+            const active = link.hash === "#/" ? !page : link.hash === hash;
+            return (
+              <a
+                key={link.hash}
+                href={link.hash}
+                onClick={() => setCategory({ hash: "", id: "" })}
+                aria-current={active ? "page" : undefined}
+                className={active ? "text-white" : "text-white/55 hover:text-white"}
+              >
+                {link.label}
+              </a>
+            );
+          })}
+        </nav>
+        <div className="ml-auto flex items-center gap-4">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Rechercher"
+            aria-label="Rechercher"
+            className="w-40 rounded border border-white/20 bg-night/60 px-3 py-1.5 text-sm select-text focus:border-white sm:w-64"
+          />
+          <div className="relative">
+            <button type="button" onClick={() => setMenu(!menu)} aria-label="Menu du profil" aria-expanded={menu} className="block size-9">
+              <Avatar name={profile.name} color={profile.color} />
+            </button>
+            {menu && (
+              <>
+                <div className="fixed inset-0" onClick={() => setMenu(false)} />
+                <div className="absolute right-0 mt-2 w-64 rounded border border-white/15 bg-panel py-2 text-sm shadow-xl">
+                  <p className="px-4 py-2 font-bold">{profile.name}</p>
+                  {account && (
+                    <p className="border-b border-white/10 px-4 pb-3 text-white/50">
+                      {account.expiresAt ? `Abonnement jusqu'au ${account.expiresAt.toLocaleDateString("fr-FR")}` : "Abonnement sans expiration"}
+                    </p>
+                  )}
+                  <button type="button" onClick={onSwitchProfile} className="block w-full px-4 py-2 text-left hover:bg-white/10">
+                    Changer de profil
+                  </button>
+                  <button type="button" onClick={onPlaylists} className="block w-full px-4 py-2 text-left hover:bg-white/10">
+                    Mes playlists
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {error && (
+        <div role="alert" className="relative z-20 flex flex-wrap items-center gap-4 px-4 pt-32 text-red-300 sm:px-12">
+          <span>{error}</span>
+          <Button variant="ghost" onClick={() => setAttempt(attempt + 1)}>
+            Réessayer
+          </Button>
+        </div>
+      )}
+
+      {query.trim().length > 1 ? (
+        <Search catalogs={catalogs} query={query.trim()} onOpen={open} />
+      ) : page ? (
+        catalogs[page] ? (
+          <SectionPage
+            key={page}
+            section={page}
+            catalog={catalogs[page]}
+            category={category.hash === hash ? category.id : ""}
+            onCategory={(id) => chooseCategory(page, id)}
+            creds={creds}
+            onOpen={open}
+            onPlay={setPlayback}
+          />
+        ) : (
+          !error && <Loading />
+        )
+      ) : (
+        <HomePage catalogs={catalogs} creds={creds} loading={!error} onOpen={open} onPlay={setPlayback} onCategory={chooseCategory} />
+      )}
+
+      {selected && (
+        <DetailModal key={`${selected.section}-${selected.id}`} item={selected} creds={creds} onClose={() => setSelected(undefined)} onPlay={setPlayback} />
+      )}
+      {playback && (
+        <Suspense fallback={<div className="fixed inset-0 z-50 bg-black" />}>
+          <Player playback={playback} creds={creds} onClose={() => setPlayback(undefined)} />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
+function Loading() {
+  return (
+    <div role="status" aria-label="Chargement" className="flex h-[70vh] animate-pulse flex-col justify-end gap-4 px-4 pb-10 sm:px-12">
+      <div className="h-12 w-2/3 max-w-md rounded bg-panel" />
+      <div className="h-4 w-1/2 max-w-sm rounded bg-panel" />
+      <div className="flex gap-3 overflow-hidden pt-8">
+        {Array.from({ length: 10 }, (_, i) => (
+          <div key={i} className="aspect-2/3 w-44 shrink-0 rounded-md bg-panel" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function HomePage({
+  catalogs,
+  creds,
+  loading,
+  onOpen,
+  onPlay,
+  onCategory,
+}: {
+  catalogs: Catalogs;
+  creds: XtreamCredentials;
+  loading: boolean;
+  onOpen: (item: Item) => void;
+  onPlay: (playback: Playback) => void;
+  onCategory: (section: Section, id: string) => void;
+}) {
+  const films = useMemo(() => newest(catalogs.vod?.items ?? []), [catalogs.vod]);
+  const series = useMemo(() => newest(catalogs.series?.items ?? []), [catalogs.series]);
+  const top = useMemo(() => films.filter((i) => i.rating > 0).sort((a, b) => b.rating - a.rating).slice(0, 10), [films]);
+  const channels = useMemo(() => (catalogs.live ? byCategory(catalogs.live).slice(0, 2) : []), [catalogs.live]);
+  const featured = films.find((i) => i.image) ?? series.find((i) => i.image);
+
+  if (!catalogs.vod && loading) return <Loading />;
+
+  return (
+    <div className="flex flex-col gap-6">
+      {featured ? (
+        <Hero
+          item={featured}
+          creds={creds}
+          onInfo={onOpen}
+          onPlay={(item, ext) => onPlay({ kind: "movie", id: item.id, ext, title: item.title })}
+        />
+      ) : (
+        <div className="h-24" />
+      )}
+
+      <nav className="grid grid-cols-3 gap-3 px-4 sm:gap-5 sm:px-12">
+        {SECTIONS.map(({ section, hash, tile }) => (
+          <a
+            key={section}
+            href={hash}
+            className="group relative flex h-24 items-center justify-center overflow-hidden rounded-lg border-2 border-white/15 bg-panel transition duration-200 hover:scale-[1.03] hover:border-white sm:h-40"
+          >
+            <span className="absolute inset-0 flex opacity-30 transition group-hover:opacity-55">
+              {section !== "live" &&
+                (section === "vod" ? films : series)
+                  .filter((i) => i.image)
+                  .slice(1, 5)
+                  .map((i) => <img key={i.id} src={i.image} alt="" referrerPolicy="no-referrer" className="w-1/4 object-cover" />)}
+            </span>
+            <span className="relative text-center">
+              <span className="block text-xl font-black tracking-wider drop-shadow-lg sm:text-4xl sm:tracking-[0.2em]">{tile}</span>
+              <span className="text-xs font-semibold text-white/60 sm:text-sm">
+                {catalogs[section] ? `${catalogs[section].items.length.toLocaleString("fr-FR")} ${section === "live" ? "chaînes" : "titres"}` : "…"}
+              </span>
+            </span>
+          </a>
+        ))}
+      </nav>
+
+      <Rail title="Films ajoutés récemment" items={films.slice(0, 24)} onOpen={onOpen} onSeeAll={() => (window.location.hash = "#/films")} />
+      <Rail title="Top 10 des films les mieux notés" items={top} onOpen={onOpen} ranked />
+      <Rail title="Séries mises à jour" items={series.slice(0, 24)} onOpen={onOpen} onSeeAll={() => (window.location.hash = "#/series")} />
+      {channels.map((group) => (
+        <Rail key={group.id} title={group.name} items={group.items.slice(0, 24)} onOpen={onOpen} onSeeAll={() => onCategory("live", group.id)} />
+      ))}
+    </div>
+  );
+}
+
+function SectionPage({
+  section,
+  catalog,
+  category,
+  onCategory,
+  creds,
+  onOpen,
+  onPlay,
+}: {
+  section: Section;
+  catalog: Catalog;
+  category: string;
+  onCategory: (id: string) => void;
+  creds: XtreamCredentials;
+  onOpen: (item: Item) => void;
+  onPlay: (playback: Playback) => void;
+}) {
+  const [shown, setShown] = useState(6);
+  const groups = useMemo(() => byCategory(catalog), [catalog]);
+  const featured = useMemo(() => (section === "live" ? undefined : newest(catalog.items).find((i) => i.image)), [catalog, section]);
+  const label = SECTIONS.find((s) => s.section === section)!.label;
+  const current = groups.find((g) => g.id === category);
+  const hero = current ? undefined : featured;
+
+  return (
+    <div className="flex flex-col gap-6">
+      {hero && (
+        <Hero
+          item={hero}
+          creds={creds}
+          onInfo={onOpen}
+          onPlay={(item, ext) => onPlay({ kind: "movie", id: item.id, ext, title: item.title })}
+        />
+      )}
+      <div className={`flex flex-wrap items-center gap-6 px-4 sm:px-12 ${hero ? "" : "pt-32 sm:pt-24"}`}>
+        <h1 className="text-3xl font-black">{label}</h1>
+        <select
+          aria-label="Catégorie"
+          value={current?.id ?? ""}
+          onChange={(e) => onCategory(e.target.value)}
+          className="max-w-full rounded border border-white/30 bg-night px-3 py-1.5 text-sm font-bold"
+        >
+          <option value="">Toutes les catégories</option>
+          {groups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      {groups.length === 0 && <p className="px-4 text-white/50 sm:px-12">Aucun contenu dans cette section.</p>}
+      {current ? (
+        <Grid key={current.id} items={current.items} onOpen={onOpen} />
+      ) : (
+        <>
+          {groups.slice(0, shown).map((g) => (
+            <Rail key={g.id} title={g.name} items={g.items.slice(0, 24)} onOpen={onOpen} onSeeAll={() => onCategory(g.id)} />
+          ))}
+          {shown < groups.length && <LoadMore onVisible={() => setShown(shown + 4)} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Grid({ items, onOpen }: { items: Item[]; onOpen: (item: Item) => void }) {
+  const [shown, setShown] = useState(60);
+  const columns = items[0]?.section === "live" ? "minmax(12rem,1fr)" : "minmax(8.5rem,1fr)";
+  return (
+    <div className="px-4 sm:px-12">
+      <ul className="grid gap-x-3 gap-y-6" style={{ gridTemplateColumns: `repeat(auto-fill, ${columns})` }}>
+        {items.slice(0, shown).map((item) => (
+          <li key={item.id} className="min-w-0">
+            <Card item={item} onOpen={onOpen} />
+          </li>
+        ))}
+      </ul>
+      {shown < items.length && <LoadMore onVisible={() => setShown(shown + 60)} />}
+    </div>
+  );
+}
+
+function Search({ catalogs, query, onOpen }: { catalogs: Catalogs; query: string; onOpen: (item: Item) => void }) {
+  const results = useMemo(() => {
+    const plain = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    const needle = plain(query);
+    return SECTIONS.map((s) => ({
+      ...s,
+      items: (catalogs[s.section]?.items ?? []).filter((i) => plain(i.title).includes(needle)),
+    })).filter((s) => s.items.length > 0);
+  }, [catalogs, query]);
+
+  return (
+    <div className="flex flex-col gap-10 pt-32 sm:pt-24">
+      {results.length === 0 && <p className="px-4 text-white/50 sm:px-12">Aucun résultat pour « {query} ».</p>}
+      {results.map((group) => (
+        <section key={group.section} className="flex flex-col gap-4">
+          <h2 className="px-4 text-xl font-bold sm:px-12">{group.label}</h2>
+          <Grid key={query} items={group.items} onOpen={onOpen} />
+        </section>
+      ))}
+    </div>
+  );
+}
