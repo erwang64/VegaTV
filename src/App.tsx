@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { deleteCache } from "./lib/cache";
 import { loadLibrary, saveLibrary, type Library, type Playlist } from "./lib/profiles";
 import { Browse } from "./screens/Browse";
 import { PlaylistPicker } from "./screens/PlaylistPicker";
@@ -43,6 +44,7 @@ export default function App() {
         onDelete={
           edited &&
           (() => {
+            void deleteCache(edited.xtream);
             update({ ...library, playlists: playlists.filter((p) => p.id !== edited.id) });
             go({ name: "playlists" });
           })

@@ -1,3 +1,4 @@
+import type { OnProgress } from "./download";
 import { request, type Section, type XtreamCredentials } from "./xtream";
 
 export interface Item {
@@ -103,9 +104,13 @@ const ENDPOINTS: Record<Section, string> = {
   series: "get_series",
 };
 
-export async function loadCatalog(creds: XtreamCredentials, section: Section): Promise<Catalog> {
+export async function loadCatalog(
+  creds: XtreamCredentials,
+  section: Section,
+  onProgress?: OnProgress,
+): Promise<Catalog> {
   const categories = await request(creds, { action: `get_${section}_categories` });
-  const items = await request(creds, { action: ENDPOINTS[section] });
+  const items = await request(creds, { action: ENDPOINTS[section] }, onProgress);
   if (!Array.isArray(categories) || !Array.isArray(items)) throw new Error("Catalogue invalide.");
   return {
     categories: list(categories).map((c) => ({ id: text(c.category_id), name: text(c.category_name) })),

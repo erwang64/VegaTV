@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { downloadNative, readWithProgress, type OnProgress } from "./download";
 
 export interface XtreamCredentials {
   server: string;
@@ -71,12 +72,17 @@ function session(creds: XtreamCredentials): Promise<string> {
 
 type Params = Record<string, string>;
 
-async function send(creds: XtreamCredentials, params: Params, signal: AbortSignal): Promise<Response> {
+async function send(
+  creds: XtreamCredentials,
+  params: Params,
+  signal: AbortSignal,
+  onProgress?: OnProgress,
+): Promise<Response> {
   if (isTauri()) {
     // Bureau : la requête part de Rust, sans blocage CORS ni backend.
     const query = new URLSearchParams(params).toString();
     const url = apiUrl(creds) + (query ? `&${query}` : "");
-    return tauriFetch(url, { signal, headers: { Origin: "" } });
+    return onProgress ? downloadNative(url, onProgress) : tauriFetch(url, { signal, headers: { Origin: "" } });
   }
   const call = async () =>
     fetch(`/api/sessions/${await session(creds)}/api?${new URLSearchParams(params)}`, { signal });
@@ -86,12 +92,17 @@ async function send(creds: XtreamCredentials, params: Params, signal: AbortSigna
   return call();
 }
 
-export async function request(creds: XtreamCredentials, params: Params = {}): Promise<unknown> {
+export async function request(
+  creds: XtreamCredentials,
+  params: Params = {},
+  onProgress?: OnProgress,
+): Promise<unknown> {
   // Les catalogues complets peuvent peser des dizaines de Mo.
-  const signal = AbortSignal.timeout(params.action ? 90_000 : 15_000);
+  const signal = AbortSignal.timeout(params.action ? 180_000 : 15_000);
   let response: Response;
   try {
-    response = await send(creds, params, signal);
+    response = await send(creds, params, signal, onProgress);
+    if (onProgress && !isTauri()) response = await readWithProgress(response, onProgress);
   } catch {
     throw new Error("Serveur injoignable. Vérifiez l'adresse et votre connexion.");
   }

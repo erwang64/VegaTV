@@ -13,6 +13,8 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
+  // Chargé à la demande : le préparer dès le démarrage évite un rechargement en cours de route.
+  optimizeDeps: { include: ["mpegts.js"] },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,

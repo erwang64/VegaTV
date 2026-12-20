@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { loadDetails, type Details, type Episode, type Item } from "../lib/catalog";
 import type { StreamKind, XtreamCredentials } from "../lib/xtream";
 import { Artwork } from "./Card";
+import { Combobox } from "./Combobox";
 import { Button, PlayIcon } from "./ui";
 
 export interface Playback {
@@ -97,18 +98,12 @@ export function DetailModal({
               <div className="mt-2 flex items-center justify-between gap-3">
                 <h3 className="text-xl font-bold">Épisodes</h3>
                 {seasons.length > 1 && (
-                  <select
-                    aria-label="Saison"
-                    value={current}
-                    onChange={(e) => setSeason(Number(e.target.value))}
-                    className="rounded border border-white/30 bg-panel px-3 py-2 font-semibold"
-                  >
-                    {seasons.map((value) => (
-                      <option key={value} value={value}>
-                        Saison {value}
-                      </option>
-                    ))}
-                  </select>
+                  <Combobox
+                    label="Saison"
+                    value={String(current)}
+                    onChange={(value) => setSeason(Number(value))}
+                    options={seasons.map((value) => ({ value: String(value), label: `Saison ${value}` }))}
+                  />
                 )}
               </div>
               {details.episodes.length === 0 && <p className="text-white/50">Aucun épisode disponible.</p>}

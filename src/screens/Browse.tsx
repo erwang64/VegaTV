@@ -1,12 +1,18 @@
-import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Card } from "../components/Card";
+import { Combobox } from "../components/Combobox";
 import { DetailModal, type Playback } from "../components/DetailModal";
 import { Hero } from "../components/Hero";
 import { LoadMore } from "../components/LoadMore";
 import { Rail } from "../components/Rail";
+import { percent, SyncScreen, type Sync } from "../components/SyncProgress";
 import { Avatar, Brand, Button } from "../components/ui";
+import { readCache, writeCache } from "../lib/cache";
+import { FFMPEG_INSTALL, hasFfmpeg } from "../lib/capabilities";
 import { loadCatalog, type Catalog, type Item } from "../lib/catalog";
 import type { Profile } from "../lib/profiles";
+import { filterByQuery } from "../lib/search";
 import { authenticate, type AccountInfo, type Section, type XtreamCredentials } from "../lib/xtream";
 
 // mpegts.js est lourd : on ne le charge qu'au premier lancement d'une vidéo.
@@ -61,7 +67,13 @@ export function Browse({
   const [catalogs, setCatalogs] = useState<Catalogs>({});
   const [account, setAccount] = useState<AccountInfo>();
   const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  // Incrémenté par « Réessayer » et « Actualiser la playlist ».
+  const [reload, setReload] = useState({ count: 0, force: false });
+  const [updatedAt, setUpdatedAt] = useState<number>();
+  // Défini pendant le téléchargement de la playlist.
+  const [sync, setSync] = useState<Sync>();
+  const [loaded, setLoaded] = useState(false);
+  const [ffmpegMissing, setFfmpegMissing] = useState(false);
   const [query, setQuery] = useState("");
   // La catégorie est liée à sa page : changer de page l'oublie.
   const [category, setCategory] = useState({ hash: "", id: "" });
@@ -74,25 +86,49 @@ export function Browse({
     let cancelled = false;
     setError("");
     async function load() {
+      const cached = await readCache(creds);
+      if (cancelled) return;
+      setLoaded(true);
+      if (cached) {
+        setCatalogs(cached.catalogs);
+        setUpdatedAt(cached.updatedAt);
+      }
       try {
         const info = await authenticate(creds);
         if (cancelled) return;
         setAccount(info);
+        // La playlist n'est téléchargée qu'une fois, puis sur demande.
+        if (cached && !reload.force) return;
+        const fresh = {} as Record<Section, Catalog>;
         // L'un après l'autre : beaucoup de fournisseurs limitent les connexions simultanées.
+        const done: Sync["done"] = {};
         for (const section of ["vod", "series", "live"] as const) {
-          const catalog = await loadCatalog(creds, section);
+          setSync({ done: { ...done }, current: section, received: 0 });
+          fresh[section] = await loadCatalog(creds, section, (received, total) => {
+            if (!cancelled) setSync({ done: { ...done }, current: section, received, total });
+          });
           if (cancelled) return;
-          setCatalogs((previous) => ({ ...previous, [section]: catalog }));
+          done[section] = fresh[section].items.length;
         }
+        setSync({ done, current: "live", received: 0 });
+        setCatalogs(fresh);
+        setUpdatedAt(Date.now());
+        await writeCache(creds, { catalogs: fresh, updatedAt: Date.now() });
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (!cancelled) setSync(undefined);
       }
     }
     load();
     return () => {
       cancelled = true;
     };
-  }, [creds, attempt]);
+  }, [creds, reload]);
+
+  useEffect(() => {
+    if (!isTauri()) hasFfmpeg().then((available) => setFfmpegMissing(!available));
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
@@ -118,6 +154,9 @@ export function Browse({
     return () => window.removeEventListener("keydown", onKey);
   }, [playback]);
 
+  // La frappe reste fluide même avec des centaines de milliers de titres.
+  const deferredQuery = useDeferredValue(query.trim());
+
   const open = (item: Item) =>
     item.section === "live"
       ? setPlayback({ kind: "live", id: item.id, ext: item.ext, title: item.title })
@@ -130,6 +169,10 @@ export function Browse({
     window.location.hash = target;
     window.scrollTo(0, 0);
   }
+
+  // Premier téléchargement : tout l'écran montre l'avancement.
+  if (sync && !updatedAt) return <SyncScreen sync={sync} />;
+  if (!loaded) return <Loading />;
 
   return (
     <div className="min-h-dvh pb-16">
@@ -181,6 +224,18 @@ export function Browse({
                   <button type="button" onClick={onSwitchProfile} className="block w-full px-4 py-2 text-left hover:bg-white/10">
                     Changer de profil
                   </button>
+                  <button
+                    type="button"
+                    disabled={!!sync}
+                    onClick={() => {
+                      setReload({ count: reload.count + 1, force: true });
+                      setMenu(false);
+                    }}
+                    className="block w-full px-4 py-2 text-left hover:bg-white/10 disabled:opacity-50"
+                  >
+                    Actualiser la playlist
+                    {updatedAt && <span className="block text-white/40">Mise à jour le {new Date(updatedAt).toLocaleDateString("fr-FR")}</span>}
+                  </button>
                   <button type="button" onClick={onPlaylists} className="block w-full px-4 py-2 text-left hover:bg-white/10">
                     Mes playlists
                   </button>
@@ -194,14 +249,31 @@ export function Browse({
       {error && (
         <div role="alert" className="relative z-20 flex flex-wrap items-center gap-4 px-4 pt-32 text-red-300 sm:px-12">
           <span>{error}</span>
-          <Button variant="ghost" onClick={() => setAttempt(attempt + 1)}>
+          <Button variant="ghost" onClick={() => setReload({ count: reload.count + 1, force: reload.force })}>
             Réessayer
           </Button>
         </div>
       )}
 
-      {query.trim().length > 1 ? (
-        <Search catalogs={catalogs} query={query.trim()} onOpen={open} />
+      {sync && updatedAt && (
+        <p role="status" className="fixed right-4 bottom-4 z-30 rounded bg-panel px-4 py-2 text-sm tabular-nums shadow-xl">
+          Actualisation de la playlist… {percent(sync)}%
+        </p>
+      )}
+      {ffmpegMissing && (
+        <div role="status" className="fixed bottom-4 left-4 z-30 flex max-w-md items-start gap-3 rounded border border-amber-400/40 bg-panel px-4 py-3 text-sm shadow-xl">
+          <p>
+            FFmpeg n'est pas détecté : certaines chaînes et films resteront sans son. Installez-le avec{" "}
+            <code className="font-bold select-text">{FFMPEG_INSTALL}</code>, puis relancez le backend.
+          </p>
+          <button type="button" aria-label="Masquer" onClick={() => setFfmpegMissing(false)} className="text-lg leading-none">
+            ×
+          </button>
+        </div>
+      )}
+
+      {deferredQuery.length > 1 ? (
+        <Search catalogs={catalogs} query={deferredQuery} onOpen={open} />
       ) : page ? (
         catalogs[page] ? (
           <SectionPage
@@ -335,11 +407,24 @@ function SectionPage({
   onPlay: (playback: Playback) => void;
 }) {
   const [shown, setShown] = useState(6);
+  const [filter, setFilter] = useState("");
+  const needle = useDeferredValue(filter.trim());
   const groups = useMemo(() => byCategory(catalog), [catalog]);
   const featured = useMemo(() => (section === "live" ? undefined : newest(catalog.items).find((i) => i.image)), [catalog, section]);
   const label = SECTIONS.find((s) => s.section === section)!.label;
   const current = groups.find((g) => g.id === category);
-  const hero = current ? undefined : featured;
+  const hero = current || needle ? undefined : featured;
+  const options = useMemo(
+    () => [
+      { value: "", label: "Toutes les catégories" },
+      ...groups.map((g) => ({ value: g.id, label: g.name, count: g.items.length })),
+    ],
+    [groups],
+  );
+  const matches = useMemo(
+    () => (needle ? filterByQuery(current?.items ?? catalog.items, needle, (i) => i.title) : undefined),
+    [catalog, current, needle],
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -353,22 +438,23 @@ function SectionPage({
       )}
       <div className={`flex flex-wrap items-center gap-6 px-4 sm:px-12 ${hero ? "" : "pt-32 sm:pt-24"}`}>
         <h1 className="text-3xl font-black">{label}</h1>
-        <select
-          aria-label="Catégorie"
-          value={current?.id ?? ""}
-          onChange={(e) => onCategory(e.target.value)}
-          className="max-w-full rounded border border-white/30 bg-night px-3 py-1.5 text-sm font-bold"
-        >
-          <option value="">Toutes les catégories</option>
-          {groups.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.name}
-            </option>
-          ))}
-        </select>
+        <Combobox label="Catégorie" options={options} value={current?.id ?? ""} onChange={onCategory} />
+        <input
+          type="search"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder={current ? "Filtrer cette catégorie" : `Filtrer : ${label.toLowerCase()}`}
+          aria-label="Filtrer la page"
+          className="w-60 max-w-full rounded border border-white/30 bg-night px-3 py-2 text-sm select-text focus:border-white"
+        />
       </div>
       {groups.length === 0 && <p className="px-4 text-white/50 sm:px-12">Aucun contenu dans cette section.</p>}
-      {current ? (
+      {matches ? (
+        <>
+          <p className="px-4 text-sm text-white/50 sm:px-12">{matches.length.toLocaleString("fr-FR")} résultat(s)</p>
+          <Grid key={`${current?.id}-${needle}`} items={matches} onOpen={onOpen} />
+        </>
+      ) : current ? (
         <Grid key={current.id} items={current.items} onOpen={onOpen} />
       ) : (
         <>
@@ -401,11 +487,9 @@ function Grid({ items, onOpen }: { items: Item[]; onOpen: (item: Item) => void }
 
 function Search({ catalogs, query, onOpen }: { catalogs: Catalogs; query: string; onOpen: (item: Item) => void }) {
   const results = useMemo(() => {
-    const plain = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-    const needle = plain(query);
     return SECTIONS.map((s) => ({
       ...s,
-      items: (catalogs[s.section]?.items ?? []).filter((i) => plain(i.title).includes(needle)),
+      items: filterByQuery(catalogs[s.section]?.items ?? [], query, (i) => i.title),
     })).filter((s) => s.items.length > 0);
   }, [catalogs, query]);
 
