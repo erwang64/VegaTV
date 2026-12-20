@@ -2,6 +2,7 @@ import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState, useSync
 import { Card } from "../components/Card";
 import { Combobox } from "../components/Combobox";
 import { DetailModal, type Playback } from "../components/DetailModal";
+import { favoriteKey, Favorites } from "../components/Favorites";
 import { Hero } from "../components/Hero";
 import { LoadMore } from "../components/LoadMore";
 import { Rail } from "../components/Rail";
@@ -9,8 +10,9 @@ import { percent, SyncScreen, type Sync } from "../components/SyncProgress";
 import { Avatar, Brand, Button } from "../components/ui";
 import { readCache, writeCache } from "../lib/cache";
 import { loadCatalog, type Catalog, type Item } from "../lib/catalog";
+import { COUNTRIES, localize, type LocalCatalog } from "../lib/country";
 import type { Profile } from "../lib/profiles";
-import { filterByQuery } from "../lib/search";
+import { filterByQuery, plain } from "../lib/search";
 import { authenticate, type AccountInfo, type Section, type XtreamCredentials } from "../lib/xtream";
 
 // mpegts.js est lourd : on ne le charge qu'au premier lancement d'une vidéo.
@@ -22,7 +24,9 @@ const SECTIONS: { section: Section; hash: string; label: string; tile: string }[
   { section: "series", hash: "#/series", label: "Séries", tile: "SÉRIES" },
 ];
 
-type Catalogs = Partial<Record<Section, Catalog>>;
+const FAVORITES_HASH = "#/favoris";
+
+type Catalogs = Partial<Record<Section, LocalCatalog>>;
 
 function useHash() {
   return useSyncExternalStore(
@@ -54,15 +58,45 @@ export function Browse({
   creds,
   onSwitchProfile,
   onPlaylists,
+  onCountry,
+  onChange,
 }: {
   profile: Profile;
   creds: XtreamCredentials;
   onSwitchProfile: () => void;
   onPlaylists: () => void;
+  onCountry: () => void;
+  onChange: (changes: Partial<Profile>) => void;
 }) {
   const hash = useHash();
   const page = SECTIONS.find((s) => s.hash === hash)?.section;
-  const [catalogs, setCatalogs] = useState<Catalogs>({});
+  const [raw, setCatalogs] = useState<Partial<Record<Section, Catalog>>>({});
+  const country = profile.country ?? "";
+  const catalogs = useMemo<Catalogs>(
+    () => Object.fromEntries(Object.entries(raw).map(([section, catalog]) => [section, localize(catalog, country)])),
+    [raw, country],
+  );
+  const favorites = useMemo(() => {
+    const keys = profile.favorites ?? [];
+    const set = new Set(keys);
+    return {
+      keys,
+      has: (item: Item) => set.has(favoriteKey(item)),
+      toggle: (item: Item) => {
+        const key = favoriteKey(item);
+        onChange({ favorites: set.has(key) ? keys.filter((k) => k !== key) : [key, ...keys] });
+      },
+    };
+  }, [profile.favorites, onChange]);
+  // Les favoris retirés de la playlist par le fournisseur sont simplement ignorés.
+  const favoriteItems = useMemo(() => {
+    const byKey = new Map<string, Item>();
+    const wanted = new Set(profile.favorites);
+    for (const catalog of Object.values(catalogs)) {
+      for (const item of catalog.items) if (wanted.has(favoriteKey(item))) byKey.set(favoriteKey(item), item);
+    }
+    return (profile.favorites ?? []).flatMap((key) => byKey.get(key) ?? []);
+  }, [catalogs, profile.favorites]);
   const [account, setAccount] = useState<AccountInfo>();
   const [error, setError] = useState("");
   // Incrémenté par « Réessayer » et « Actualiser la playlist ».
@@ -152,7 +186,7 @@ export function Browse({
 
   const open = (item: Item) =>
     item.section === "live"
-      ? setPlayback({ kind: "live", id: item.id, ext: item.ext, title: item.title })
+      ? setPlayback({ kind: "live", item, id: item.id, ext: item.ext, title: item.title })
       : setSelected(item);
 
   function chooseCategory(section: Section, id: string) {
@@ -168,6 +202,7 @@ export function Browse({
   if (!loaded || (!updatedAt && !error)) return <Loading />;
 
   return (
+    <Favorites value={favorites}>
     <div className="min-h-dvh pb-16">
       <header
         className={`fixed inset-x-0 top-0 z-30 flex flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 transition-colors sm:px-12 ${scrolled ? "bg-night" : "bg-linear-to-b from-night/90 to-transparent"}`}
@@ -175,9 +210,9 @@ export function Browse({
         <a href="#/" aria-label="Accueil">
           <Brand compact />
         </a>
-        <nav className="order-last flex w-full gap-6 text-sm font-semibold sm:order-none sm:w-auto">
-          {[{ hash: "#/", label: "Accueil" }, ...SECTIONS].map((link) => {
-            const active = link.hash === "#/" ? !page : link.hash === hash;
+        <nav className="order-last flex w-full gap-4 overflow-x-auto whitespace-nowrap sm:gap-6 text-sm font-semibold sm:order-none sm:w-auto">
+          {[{ hash: "#/", label: "Accueil" }, ...SECTIONS, { hash: FAVORITES_HASH, label: "Favoris" }].map((link) => {
+            const active = link.hash === "#/" ? !page && hash !== FAVORITES_HASH : link.hash === hash;
             return (
               <a
                 key={link.hash}
@@ -229,6 +264,10 @@ export function Browse({
                     Actualiser la playlist
                     {updatedAt && <span className="block text-white/40">Mise à jour le {new Date(updatedAt).toLocaleDateString("fr-FR")}</span>}
                   </button>
+                  <button type="button" onClick={onCountry} className="block w-full px-4 py-2 text-left hover:bg-white/10">
+                    Changer de pays
+                    <span className="block text-white/40">{COUNTRIES.find((c) => c.code === country)?.name ?? "Tous les pays"}</span>
+                  </button>
                   <button type="button" onClick={onPlaylists} className="block w-full px-4 py-2 text-left hover:bg-white/10">
                     Mes playlists
                   </button>
@@ -256,6 +295,8 @@ export function Browse({
 
       {deferredQuery.length > 1 ? (
         <Search catalogs={catalogs} query={deferredQuery} onOpen={open} />
+      ) : hash === FAVORITES_HASH ? (
+        <FavoritesPage items={favoriteItems} onOpen={open} />
       ) : page ? (
         catalogs[page] ? (
           <SectionPage
@@ -272,7 +313,7 @@ export function Browse({
           !error && <Loading />
         )
       ) : (
-        <HomePage catalogs={catalogs} creds={creds} loading={!error} onOpen={open} onPlay={setPlayback} onCategory={chooseCategory} />
+        <HomePage catalogs={catalogs} favorites={favoriteItems} creds={creds} loading={!error} onOpen={open} onPlay={setPlayback} onCategory={chooseCategory} />
       )}
 
       {selected && (
@@ -284,6 +325,7 @@ export function Browse({
         </Suspense>
       )}
     </div>
+    </Favorites>
   );
 }
 
@@ -303,6 +345,7 @@ function Loading() {
 
 function HomePage({
   catalogs,
+  favorites,
   creds,
   loading,
   onOpen,
@@ -310,16 +353,26 @@ function HomePage({
   onCategory,
 }: {
   catalogs: Catalogs;
+  favorites: Item[];
   creds: XtreamCredentials;
   loading: boolean;
   onOpen: (item: Item) => void;
   onPlay: (playback: Playback) => void;
   onCategory: (section: Section, id: string) => void;
 }) {
-  const films = useMemo(() => newest(catalogs.vod?.items ?? []), [catalogs.vod]);
-  const series = useMemo(() => newest(catalogs.series?.items ?? []), [catalogs.series]);
+  const films = useMemo(() => newest(catalogs.vod?.local ?? []), [catalogs.vod]);
+  const series = useMemo(() => newest(catalogs.series?.local ?? []), [catalogs.series]);
   const top = useMemo(() => films.filter((i) => i.rating > 0).sort((a, b) => b.rating - a.rating).slice(0, 10), [films]);
-  const channels = useMemo(() => (catalogs.live ? byCategory(catalogs.live).slice(0, 2) : []), [catalogs.live]);
+  // Les chaînes généralistes du pays d'abord.
+  const channels = useMemo(() => {
+    if (!catalogs.live) return [];
+    const local = new Set(catalogs.live.local.map((i) => i.categoryId));
+    const general = (name: string) => (plain(name).includes("general") ? 0 : 1);
+    return byCategory(catalogs.live)
+      .filter((g) => local.has(g.id))
+      .sort((a, b) => general(a.name) - general(b.name))
+      .slice(0, 3);
+  }, [catalogs.live]);
   const featured = films.find((i) => i.image) ?? series.find((i) => i.image);
 
   if (!catalogs.vod && loading) return <Loading />;
@@ -331,7 +384,7 @@ function HomePage({
           item={featured}
           creds={creds}
           onInfo={onOpen}
-          onPlay={(item, ext) => onPlay({ kind: "movie", id: item.id, ext, title: item.title })}
+          onPlay={(item, ext) => onPlay({ kind: "movie", item, id: item.id, ext, title: item.title })}
         />
       ) : (
         <div className="h-24" />
@@ -361,6 +414,8 @@ function HomePage({
         ))}
       </nav>
 
+      <Rail title="Mes chaînes favorites" items={favorites.filter((i) => i.section === "live")} onOpen={onOpen} />
+      <Rail title="Mes films et séries favoris" items={favorites.filter((i) => i.section !== "live")} onOpen={onOpen} />
       <Rail title="Films ajoutés récemment" items={films.slice(0, 24)} onOpen={onOpen} onSeeAll={() => (window.location.hash = "#/films")} />
       <Rail title="Top 10 des films les mieux notés" items={top} onOpen={onOpen} ranked />
       <Rail title="Séries mises à jour" items={series.slice(0, 24)} onOpen={onOpen} onSeeAll={() => (window.location.hash = "#/series")} />
@@ -381,7 +436,7 @@ function SectionPage({
   onPlay,
 }: {
   section: Section;
-  catalog: Catalog;
+  catalog: LocalCatalog;
   category: string;
   onCategory: (id: string) => void;
   creds: XtreamCredentials;
@@ -392,7 +447,7 @@ function SectionPage({
   const [filter, setFilter] = useState("");
   const needle = useDeferredValue(filter.trim());
   const groups = useMemo(() => byCategory(catalog), [catalog]);
-  const featured = useMemo(() => (section === "live" ? undefined : newest(catalog.items).find((i) => i.image)), [catalog, section]);
+  const featured = useMemo(() => (section === "live" ? undefined : newest(catalog.local).find((i) => i.image)), [catalog, section]);
   const label = SECTIONS.find((s) => s.section === section)!.label;
   const current = groups.find((g) => g.id === category);
   const hero = current || needle ? undefined : featured;
@@ -415,7 +470,7 @@ function SectionPage({
           item={hero}
           creds={creds}
           onInfo={onOpen}
-          onPlay={(item, ext) => onPlay({ kind: "movie", id: item.id, ext, title: item.title })}
+          onPlay={(item, ext) => onPlay({ kind: "movie", item, id: item.id, ext, title: item.title })}
         />
       )}
       <div className={`flex flex-wrap items-center gap-6 px-4 sm:px-12 ${hero ? "" : "pt-32 sm:pt-24"}`}>
@@ -457,12 +512,34 @@ function Grid({ items, onOpen }: { items: Item[]; onOpen: (item: Item) => void }
     <div className="px-4 sm:px-12">
       <ul className="grid gap-x-3 gap-y-6" style={{ gridTemplateColumns: `repeat(auto-fill, ${columns})` }}>
         {items.slice(0, shown).map((item) => (
-          <li key={item.id} className="min-w-0">
+          <li key={`${item.section}-${item.id}`} className="min-w-0">
             <Card item={item} onOpen={onOpen} />
           </li>
         ))}
       </ul>
       {shown < items.length && <LoadMore onVisible={() => setShown(shown + 60)} />}
+    </div>
+  );
+}
+
+function FavoritesPage({ items, onOpen }: { items: Item[]; onOpen: (item: Item) => void }) {
+  return (
+    <div className="flex flex-col gap-10 pt-32 sm:pt-24">
+      <h1 className="px-4 text-3xl font-black sm:px-12">Favoris</h1>
+      {items.length === 0 && (
+        <p className="px-4 text-white/50 sm:px-12">Ajoutez des chaînes, des films et des séries avec le cœur : vous les retrouverez ici.</p>
+      )}
+      {SECTIONS.map(({ section, label }) => {
+        const group = items.filter((i) => i.section === section);
+        return (
+          group.length > 0 && (
+            <section key={section} className="flex flex-col gap-4">
+              <h2 className="px-4 text-xl font-bold sm:px-12">{label}</h2>
+              <Grid items={group} onOpen={onOpen} />
+            </section>
+          )
+        );
+      })}
     </div>
   );
 }

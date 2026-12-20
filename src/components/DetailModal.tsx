@@ -3,6 +3,7 @@ import { loadDetails, type Details, type Episode, type Item } from "../lib/catal
 import type { StreamKind, XtreamCredentials } from "../lib/xtream";
 import { Artwork } from "./Card";
 import { Combobox } from "./Combobox";
+import { FavoriteButton } from "./Favorites";
 import { Button, PlayIcon } from "./ui";
 
 export interface Playback {
@@ -10,6 +11,8 @@ export interface Playback {
   id: number;
   ext: string;
   title: string;
+  /** Ce qu'on met en favori : la chaîne, le film ou la série de l'épisode. */
+  item: Item;
 }
 
 export function DetailModal({
@@ -41,7 +44,7 @@ export function DetailModal({
   const seasons = [...new Set(details?.episodes.map((e) => e.season))];
   const current = season ?? seasons[0];
   const playEpisode = (e: Episode) =>
-    onPlay({ kind: "series", id: e.id, ext: e.ext, title: `${item.title} · S${e.season} É${e.number}` });
+    onPlay({ kind: "series", item, id: e.id, ext: e.ext, title: `${item.title} · S${e.season} É${e.number}` });
 
   return (
     <div className="fixed inset-0 z-40 overflow-y-auto bg-black/75 p-3 sm:p-10" onClick={onClose}>
@@ -71,8 +74,9 @@ export function DetailModal({
           <div className="absolute inset-0 bg-linear-to-t from-panel to-transparent to-60%" />
           <div className="absolute inset-x-0 bottom-0 flex flex-col items-start gap-3 px-6 pb-2 sm:px-10">
             <h2 className="text-3xl font-black sm:text-4xl">{item.title}</h2>
+            <div className="flex gap-3">
             {item.section === "vod" && (
-              <Button onClick={() => onPlay({ kind: "movie", id: item.id, ext: details?.ext ?? item.ext, title: item.title })}>
+              <Button onClick={() => onPlay({ kind: "movie", item, id: item.id, ext: details?.ext ?? item.ext, title: item.title })}>
                 <PlayIcon /> Lecture
               </Button>
             )}
@@ -81,6 +85,8 @@ export function DetailModal({
                 <PlayIcon /> Lecture
               </Button>
             )}
+              <FavoriteButton item={item} className="size-11" />
+            </div>
           </div>
         </div>
         <div className="flex flex-col gap-4 p-6 sm:px-10">

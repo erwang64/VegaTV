@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { deleteCache } from "./lib/cache";
-import { loadLibrary, saveLibrary, type Library, type Playlist } from "./lib/profiles";
+import { loadLibrary, saveLibrary, type Library, type Playlist, type Profile } from "./lib/profiles";
 import { Browse } from "./screens/Browse";
+import { CountryScreen } from "./screens/CountryScreen";
 import { PlaylistPicker } from "./screens/PlaylistPicker";
 import { ProfileForm } from "./screens/ProfileForm";
 import { ProfilePicker } from "./screens/ProfilePicker";
@@ -12,7 +13,7 @@ type Screen =
   | { name: "profileForm"; id?: string }
   | { name: "playlists" }
   | { name: "playlistForm"; id?: string }
-  | { name: "home"; id: string };
+  | { name: "home" | "country"; id: string };
 
 export default function App() {
   const [library, setLibrary] = useState(loadLibrary);
@@ -80,9 +81,25 @@ export default function App() {
 
   const { profiles } = active;
 
-  if (screen.name === "home") {
+  if (screen.name === "home" || screen.name === "country") {
     const profile = profiles.find((p) => p.id === screen.id);
     if (profile) {
+      const change = (changes: Partial<Profile>) =>
+        replace({ ...active, profiles: profiles.map((p) => (p.id === profile.id ? { ...p, ...changes } : p)) });
+      const home = () => go({ name: "home", id: profile.id });
+      // Le pays est demandé avant la première visite.
+      if (screen.name === "country" || profile.country === undefined) {
+        return (
+          <CountryScreen
+            value={profile.country}
+            onCancel={profile.country === undefined ? undefined : home}
+            onSave={(country) => {
+              change({ country });
+              home();
+            }}
+          />
+        );
+      }
       return (
         <Browse
           key={`${active.id}-${profile.id}`}
@@ -90,6 +107,8 @@ export default function App() {
           creds={active.xtream}
           onSwitchProfile={() => go({ name: "profiles" })}
           onPlaylists={() => go({ name: "playlists" })}
+          onCountry={() => go({ name: "country", id: profile.id })}
+          onChange={change}
         />
       );
     }

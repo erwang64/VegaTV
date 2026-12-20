@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Item } from "../lib/catalog";
+import { FavoriteButton } from "./Favorites";
 
 export function Artwork({ src, title, fit = "cover" }: { src: string; title: string; fit?: "cover" | "contain" }) {
   const [failed, setFailed] = useState("");
@@ -25,13 +26,20 @@ export function Artwork({ src, title, fit = "cover" }: { src: string; title: str
 export function Card({ item, onOpen }: { item: Item; onOpen: (item: Item) => void }) {
   const live = item.section === "live";
   return (
-    <button type="button" onClick={() => onOpen(item)} title={item.title} className="group block w-full text-left">
+    <div className="group relative">
+      <button type="button" onClick={() => onOpen(item)} title={item.title} className="block w-full text-left">
       <span
         className={`block overflow-hidden rounded-md bg-panel ring-white/80 transition duration-200 group-hover:scale-105 group-hover:ring-2 ${live ? "aspect-video" : "aspect-2/3"}`}
       >
         <Artwork src={item.image} title={item.title} fit={live ? "contain" : "cover"} />
       </span>
       <span className="mt-2 block truncate text-sm text-white/55 group-hover:text-white">{item.title}</span>
-    </button>
+      </button>
+      {/* Toujours visible si favori ou sur écran tactile, sinon au survol. */}
+      <FavoriteButton
+        item={item}
+        className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-pressed:opacity-100 [@media(hover:none)]:opacity-100"
+      />
+    </div>
   );
 }

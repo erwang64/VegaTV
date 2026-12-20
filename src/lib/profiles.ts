@@ -4,6 +4,10 @@ export interface Profile {
   id: string;
   name: string;
   color: string;
+  /** Pays mis en avant ; "" pour tous, absent tant qu'il n'a pas été demandé. */
+  country?: string;
+  /** Clés « section:id », les plus récentes d'abord. */
+  favorites?: string[];
 }
 
 /** Un compte Xtream et les profils qui l'utilisent. */

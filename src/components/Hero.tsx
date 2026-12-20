@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { loadDetails, type Details, type Item } from "../lib/catalog";
 import type { XtreamCredentials } from "../lib/xtream";
+import { FavoriteButton } from "./Favorites";
 import { Button, PlayIcon } from "./ui";
 
 export function Hero({
@@ -56,6 +57,7 @@ export function Hero({
           <Button variant="secondary" onClick={() => onInfo(item)}>
             {item.section === "series" ? "Voir les épisodes" : "Plus d'infos"}
           </Button>
+          <FavoriteButton item={item} className="size-11" />
         </div>
       </div>
     </section>

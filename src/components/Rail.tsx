@@ -34,7 +34,7 @@ export function Rail({
       <div className="relative">
         <ul ref={scroller} className="scrollbar-none flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 py-3 sm:scroll-px-12 sm:px-12">
           {items.map((item, index) => (
-            <li key={item.id} className="flex shrink-0 snap-start items-end">
+            <li key={`${item.section}-${item.id}`} className="flex shrink-0 snap-start items-end">
               {ranked && (
                 <span
                   aria-hidden
