@@ -14,14 +14,29 @@ const START_TIMEOUT_MS = 40_000;
 const MAX_RETRIES = 3;
 /** Au-delà de ce retard (pause, coupure), on propose de revenir au direct. */
 const LATE_SECONDS = 5;
+/** Fréquence d'enregistrement de la position d'un film. */
+const SAVE_EVERY_MS = 5000;
+
+const clock = (seconds: number) => {
+  const s = Math.floor(seconds);
+  const h = Math.floor(s / 3600);
+  const m = String(Math.floor((s % 3600) / 60)).padStart(h ? 2 : 1, "0");
+  return `${h ? `${h}:` : ""}${m}:${String(s % 60).padStart(2, "0")}`;
+};
 
 export default function Player({
   playback,
   creds,
+  resumeAt = 0,
+  onProgress,
   onClose,
 }: {
   playback: Playback;
   creds: XtreamCredentials;
+  /** Secondes où reprendre un film ou un épisode. */
+  resumeAt?: number;
+  /** Position atteinte, pour l'historique. */
+  onProgress?: (playback: Playback, position: number, duration: number) => void;
   onClose: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -29,6 +44,11 @@ export default function Player({
   const [silent, setSilent] = useState(false);
   const [late, setLate] = useState(false);
   const goLive = useRef(() => {});
+  // Lus au démarrage seulement : les changer ne doit pas relancer la lecture.
+  const resume = useRef(resumeAt);
+  const report = useRef(onProgress);
+  report.current = onProgress;
+  const [resumed, setResumed] = useState(0);
 
   useEffect(() => {
     const element = video.current!;
@@ -139,11 +159,37 @@ export default function Player({
         openTs(tsUrl);
       }
     };
+    // Reprise : on saute à la position enregistrée dès que la durée est connue.
+    let ready = live || resume.current <= 0;
+    const onMetadata = () => {
+      if (ready) return;
+      ready = true;
+      const { duration } = element;
+      const target = resume.current;
+      if (!Number.isFinite(duration) || target < duration - 10) {
+        element.currentTime = target;
+        setResumed(target);
+      }
+    };
+    // Rien n'est enregistré avant la reprise : la position 0 effacerait celle d'avant.
+    const save = () => {
+      if (live || !ready || element.currentTime <= 0) return;
+      report.current?.(playback, element.currentTime, element.duration);
+    };
+    const saveTimer = live ? undefined : window.setInterval(() => !element.paused && save(), SAVE_EVERY_MS);
+    element.addEventListener("loadedmetadata", onMetadata);
+    element.addEventListener("pause", save);
+    element.addEventListener("ended", save);
     element.addEventListener("playing", onPlaying);
     element.addEventListener("error", onMediaError);
     open().catch((e: Error) => !cancelled && setError(e.message));
 
     return () => {
+      save();
+      window.clearInterval(saveTimer);
+      element.removeEventListener("loadedmetadata", onMetadata);
+      element.removeEventListener("pause", save);
+      element.removeEventListener("ended", save);
       cancelled = true;
       window.clearTimeout(startTimer);
       window.clearTimeout(retryTimer);
@@ -181,6 +227,16 @@ export default function Player({
           <FavoriteButton item={playback.item} />
         </div>
       </div>
+      {resumed > 0 && !error && (
+        <ResumeNotice
+          at={resumed}
+          onRestart={() => {
+            if (video.current) video.current.currentTime = 0;
+            setResumed(0);
+          }}
+          onDismiss={() => setResumed(0)}
+        />
+      )}
       {silent && !error && (
         <p role="status" className="absolute top-16 left-4 rounded bg-black/75 px-3 py-2 text-sm">
           Le format du son de ce contenu n'est pas pris en charge.
@@ -191,6 +247,23 @@ export default function Player({
           {error}
         </p>
       )}
+    </div>
+  );
+}
+
+function ResumeNotice({ at, onRestart, onDismiss }: { at: number; onRestart: () => void; onDismiss: () => void }) {
+  const dismiss = useRef(onDismiss);
+  dismiss.current = onDismiss;
+  useEffect(() => {
+    const timer = window.setTimeout(() => dismiss.current(), 8000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div role="status" className="absolute bottom-20 left-4 flex items-center gap-4 rounded bg-black/80 px-4 py-3 text-sm">
+      <span>Reprise à {clock(at)}</span>
+      <button type="button" onClick={onRestart} className="rounded bg-white px-3 py-1.5 font-bold text-black hover:bg-white/80">
+        Reprendre du début
+      </button>
     </div>
   );
 }

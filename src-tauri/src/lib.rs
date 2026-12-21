@@ -1,3 +1,4 @@
+mod history;
 mod net;
 mod playlist;
 mod proxy;
@@ -16,6 +17,9 @@ pub fn run() {
             playlist::write_cache,
             playlist::read_cache,
             playlist::delete_cache,
+            history::read_history,
+            history::write_history,
+            history::delete_history,
             stream::stream_open,
             stream::stream_read,
             stream::stream_close

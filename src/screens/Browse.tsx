@@ -1,4 +1,4 @@
-import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Card } from "../components/Card";
 import { Combobox } from "../components/Combobox";
 import { DetailModal, type Playback } from "../components/DetailModal";
@@ -11,6 +11,7 @@ import { Avatar, Brand, Button } from "../components/ui";
 import { readCache, writeCache } from "../lib/cache";
 import { loadCatalog, type Catalog, type Item } from "../lib/catalog";
 import { COUNTRIES, localize, type LocalCatalog } from "../lib/country";
+import { entryKey, loadHistory, progress, record, resumePosition, saveHistory, type HistoryEntry } from "../lib/history";
 import type { Profile } from "../lib/profiles";
 import { filterByQuery, plain } from "../lib/search";
 import { authenticate, type AccountInfo, type Section, type XtreamCredentials } from "../lib/xtream";
@@ -110,6 +111,9 @@ export function Browse({
   const [category, setCategory] = useState({ hash: "", id: "" });
   const [selected, setSelected] = useState<Item>();
   const [playback, setPlayback] = useState<Playback>();
+  // Historique de lecture du profil, gardé dans un fichier sur l'appareil.
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const historyRef = useRef<HistoryEntry[] | undefined>(undefined);
   const [menu, setMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -156,6 +160,31 @@ export function Browse({
       cancelled = true;
     };
   }, [creds, reload]);
+
+  useEffect(() => {
+    let cancelled = false;
+    historyRef.current = undefined;
+    setHistory([]);
+    loadHistory(creds, profile.id).then((entries) => {
+      // Une lecture enregistrée entre-temps a déjà la liste à jour.
+      if (cancelled || historyRef.current) return;
+      historyRef.current = entries;
+      setHistory(entries);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [creds, profile.id]);
+
+  const onProgress = useCallback(
+    (watched: Playback, position: number, duration: number) => {
+      const next = record(historyRef.current ?? [], watched, position, duration);
+      historyRef.current = next;
+      setHistory(next);
+      void saveHistory(creds, profile.id, next);
+    },
+    [creds, profile.id],
+  );
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
@@ -313,7 +342,16 @@ export function Browse({
           !error && <Loading />
         )
       ) : (
-        <HomePage catalogs={catalogs} favorites={favoriteItems} creds={creds} loading={!error} onOpen={open} onPlay={setPlayback} onCategory={chooseCategory} />
+        <HomePage
+          catalogs={catalogs}
+          favorites={favoriteItems}
+          history={history}
+          creds={creds}
+          loading={!error}
+          onOpen={open}
+          onPlay={setPlayback}
+          onCategory={chooseCategory}
+        />
       )}
 
       {selected && (
@@ -321,7 +359,14 @@ export function Browse({
       )}
       {playback && (
         <Suspense fallback={<div className="fixed inset-0 z-50 bg-black" />}>
-          <Player playback={playback} creds={creds} onClose={() => setPlayback(undefined)} />
+          <Player
+            key={`${playback.kind}-${playback.id}`}
+            playback={playback}
+            creds={creds}
+            resumeAt={resumePosition(history, playback)}
+            onProgress={onProgress}
+            onClose={() => setPlayback(undefined)}
+          />
         </Suspense>
       )}
     </div>
@@ -346,6 +391,7 @@ function Loading() {
 function HomePage({
   catalogs,
   favorites,
+  history,
   creds,
   loading,
   onOpen,
@@ -354,6 +400,7 @@ function HomePage({
 }: {
   catalogs: Catalogs;
   favorites: Item[];
+  history: HistoryEntry[];
   creds: XtreamCredentials;
   loading: boolean;
   onOpen: (item: Item) => void;
@@ -374,6 +421,9 @@ function HomePage({
       .slice(0, 3);
   }, [catalogs.live]);
   const featured = films.find((i) => i.image) ?? series.find((i) => i.image);
+  // Un clic sur « Reprendre » relance directement la lecture là où elle s'était arrêtée.
+  const resume = useMemo(() => new Map(history.map((e) => [entryKey(e.playback), e])), [history]);
+  const resumeItems = useMemo(() => history.map((e) => e.playback.item), [history]);
 
   if (!catalogs.vod && loading) return <Loading />;
 
@@ -414,6 +464,22 @@ function HomePage({
         ))}
       </nav>
 
+      <Rail
+        title="Reprendre la lecture"
+        items={resumeItems}
+        onOpen={(item) => {
+          const entry = resume.get(entryKey({ item }));
+          if (entry) onPlay(entry.playback);
+        }}
+        details={(item) => {
+          const entry = resume.get(entryKey({ item }));
+          if (!entry) return undefined;
+          const left = Math.max(0, Math.round((entry.duration - entry.position) / 60));
+          const episode = entry.playback.kind === "series" ? entry.playback.title.split(" · ").pop() : "";
+          const remaining = entry.duration > 0 ? `${left} min restantes` : "";
+          return { progress: progress(entry), subtitle: [episode, remaining].filter(Boolean).join(" · ") };
+        }}
+      />
       <Rail title="Mes chaînes favorites" items={favorites.filter((i) => i.section === "live")} onOpen={onOpen} />
       <Rail title="Mes films et séries favoris" items={favorites.filter((i) => i.section !== "live")} onOpen={onOpen} />
       <Rail title="Films ajoutés récemment" items={films.slice(0, 24)} onOpen={onOpen} onSeeAll={() => (window.location.hash = "#/films")} />

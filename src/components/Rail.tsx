@@ -8,12 +8,15 @@ export function Rail({
   onOpen,
   onSeeAll,
   ranked = false,
+  details,
 }: {
   title: string;
   items: Item[];
   onOpen: (item: Item) => void;
   onSeeAll?: () => void;
   ranked?: boolean;
+  /** Progression et sous-titre affichés sous une carte. */
+  details?: (item: Item) => { progress?: number; subtitle?: string } | undefined;
 }) {
   const scroller = useRef<HTMLUListElement>(null);
   if (items.length === 0) return null;
@@ -44,7 +47,7 @@ export function Rail({
                 </span>
               )}
               <div className={`relative ${width}`}>
-                <Card item={item} onOpen={onOpen} />
+                <Card item={item} onOpen={onOpen} {...details?.(item)} />
               </div>
             </li>
           ))}

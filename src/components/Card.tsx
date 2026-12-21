@@ -23,7 +23,18 @@ export function Artwork({ src, title, fit = "cover" }: { src: string; title: str
   );
 }
 
-export function Card({ item, onOpen }: { item: Item; onOpen: (item: Item) => void }) {
+export function Card({
+  item,
+  onOpen,
+  progress,
+  subtitle,
+}: {
+  item: Item;
+  onOpen: (item: Item) => void;
+  /** Part déjà regardée, de 0 à 1. */
+  progress?: number;
+  subtitle?: string;
+}) {
   const live = item.section === "live";
   return (
     <div className="group relative">
@@ -33,7 +44,13 @@ export function Card({ item, onOpen }: { item: Item; onOpen: (item: Item) => voi
       >
         <Artwork src={item.image} title={item.title} fit={live ? "contain" : "cover"} />
       </span>
+      {progress !== undefined && (
+        <span aria-label={`${Math.round(progress * 100)} % regardé`} className="mt-1.5 block h-1 overflow-hidden rounded-full bg-white/20">
+          <span className="block h-full bg-vega" style={{ width: `${Math.max(3, progress * 100)}%` }} />
+        </span>
+      )}
       <span className="mt-2 block truncate text-sm text-white/55 group-hover:text-white">{item.title}</span>
+      {subtitle && <span className="block truncate text-xs text-white/40">{subtitle}</span>}
       </button>
       {/* Toujours visible si favori ou sur écran tactile, sinon au survol. */}
       <FavoriteButton

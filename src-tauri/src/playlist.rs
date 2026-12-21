@@ -42,7 +42,7 @@ pub async fn download(url: String, on_progress: Channel<Progress>) -> Result<Res
 }
 
 /// Nom de fichier stable (FNV-1a) : la clé contient une adresse et un identifiant.
-fn file_name(key: &str) -> String {
+pub(crate) fn file_name(key: &str) -> String {
     let hash = key.bytes().fold(0xcbf29ce484222325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
     });
