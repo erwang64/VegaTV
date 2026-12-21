@@ -28,7 +28,8 @@ pub async fn download(url: String, on_progress: Channel<Progress>) -> Result<Res
         return Err(format!("statut {}", response.status().as_u16()));
     }
     let total = response.content_length();
-    let mut body = Vec::new();
+    // Réservé d'emblée : sans cela le tampon double plusieurs fois, et la mémoire des téléviseurs est comptée.
+    let mut body = Vec::with_capacity(total.unwrap_or(0).min(64 << 20) as usize);
     let mut last = Instant::now();
     while let Some(chunk) = response.chunk().await.map_err(|_| "lecture")? {
         body.extend_from_slice(&chunk);
