@@ -108,5 +108,8 @@ jobs:
         run: |
           apk="VegaTV_${TAG#v}_android.apk"
           cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$apk"
-          gh release upload "$TAG" "$apk" --clobber
+          # Nom fixe : …/releases/latest/download/VegaTV_android.apk vise toujours la dernière version
+          # (lien du code Downloader sur Fire TV et Android TV).
+          cp "$apk" VegaTV_android.apk
+          gh release upload "$TAG" "$apk" VegaTV_android.apk --clobber
           rm -f "$RUNNER_TEMP/vegatv.jks"
