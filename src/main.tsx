@@ -5,6 +5,7 @@ import React, { useState } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { Intro } from "./components/Intro";
+import { UpdateNotice } from "./components/UpdateNotice";
 import "./index.css";
 
 const SEEN = "vegatv.intro";
@@ -29,6 +30,7 @@ function Root() {
   return (
     <>
       <App />
+      <UpdateNotice />
       <AnimatePresence>{intro && <Intro key="intro" onDone={finish} />}</AnimatePresence>
     </>
   );

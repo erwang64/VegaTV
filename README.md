@@ -37,3 +37,16 @@ npm run tauri build  # installateur
 ```
 
 Les profils et identifiants sont enregistrés localement, non chiffrés.
+
+## Publier une version (mise à jour automatique)
+
+L'application vérifie au lancement la dernière release GitHub et propose la mise à jour : le setup est téléchargé,
+vérifié avec la clé publique de `tauri.conf.json`, puis installé, et VegaTV redémarre.
+
+1. Changer la version dans `package.json`, `src-tauri/Cargo.toml` et `src-tauri/tauri.conf.json`, puis pousser.
+2. Créer une release GitHub avec le tag `vX.Y.Z` correspondant : le workflow `release.yml` compile, signe et y ajoute
+   l'installateur et `latest.json`.
+
+La clé privée de signature reste hors du dépôt. Le workflow la lit dans les secrets du dépôt
+`TAURI_SIGNING_PRIVATE_KEY` (contenu du fichier `.key`) et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+Pour un build local signé : `TAURI_SIGNING_PRIVATE_KEY=<chemin du .key> npm run tauri build`.

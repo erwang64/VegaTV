@@ -80,11 +80,25 @@ pub async fn relay(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let mut response = Response::builder()
         .header("Accept-Ranges", "bytes")
         .header("Access-Control-Allow-Origin", "*")
-        .header("Content-Type", upstream.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("video/mp4"));
+        .header(
+            "Content-Type",
+            upstream
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("video/mp4"),
+        );
     let last = start + data.len().max(1) as u64 - 1;
     response = match total {
-        Some(total) => response.status(206).header("Content-Range", format!("bytes {start}-{last}/{total}")),
-        None => response.status(206).header("Content-Range", format!("bytes {start}-{last}/*")),
+        Some(total) => response
+            .status(206)
+            .header("Content-Range", format!("bytes {start}-{last}/{total}")),
+        None => response
+            .status(206)
+            .header("Content-Range", format!("bytes {start}-{last}/*")),
     };
-    response.header("Content-Length", data.len()).body(data).unwrap_or_else(|_| error(500))
+    response
+        .header("Content-Length", data.len())
+        .body(data)
+        .unwrap_or_else(|_| error(500))
 }

@@ -34,10 +34,16 @@ pub async fn download(url: String, on_progress: Channel<Progress>) -> Result<Res
         body.extend_from_slice(&chunk);
         if last.elapsed() >= Duration::from_millis(150) {
             last = Instant::now();
-            let _ = on_progress.send(Progress { received: body.len() as u64, total });
+            let _ = on_progress.send(Progress {
+                received: body.len() as u64,
+                total,
+            });
         }
     }
-    let _ = on_progress.send(Progress { received: body.len() as u64, total });
+    let _ = on_progress.send(Progress {
+        received: body.len() as u64,
+        total,
+    });
     Ok(Response::new(body))
 }
 
@@ -50,7 +56,11 @@ pub(crate) fn file_name(key: &str) -> String {
 }
 
 fn path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
-    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?.join("playlists");
+    let folder = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("playlists");
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     Ok(folder.join(file_name(key)))
 }
@@ -58,7 +68,11 @@ fn path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
 /// Le contenu arrive en binaire, la clé dans un en-tête.
 #[tauri::command]
 pub fn write_cache(app: AppHandle, request: Request<'_>) -> Result<(), String> {
-    let key = request.headers().get("key").and_then(|v| v.to_str().ok()).ok_or("clé absente")?;
+    let key = request
+        .headers()
+        .get("key")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("clé absente")?;
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("contenu binaire attendu".into());
     };
@@ -71,7 +85,9 @@ pub fn write_cache(app: AppHandle, request: Request<'_>) -> Result<(), String> {
 
 #[tauri::command]
 pub fn read_cache(app: AppHandle, key: String) -> Result<Response, String> {
-    Ok(Response::new(fs::read(path(&app, &key)?).unwrap_or_default()))
+    Ok(Response::new(
+        fs::read(path(&app, &key)?).unwrap_or_default(),
+    ))
 }
 
 #[tauri::command]

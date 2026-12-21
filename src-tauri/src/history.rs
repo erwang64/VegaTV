@@ -9,7 +9,11 @@ use tauri::{AppHandle, Manager};
 use crate::playlist::file_name;
 
 fn path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
-    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?.join("history");
+    let folder = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("history");
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     Ok(folder.join(file_name(key)))
 }

@@ -61,6 +61,19 @@
         "installMode": "currentUser",
         "displayLanguageSelector": false
       }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "requireSignedVersion": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERENENCNjU3REVGMDcyRkEKUldUNmN2RGVWN1pNM1FRZk84M3N6Tjh3a1UzZWhxNld1QUdoMktmMkUzamNIaXUwTFNQN1dlTW8K",
+      "endpoints": [
+        "https://github.com/erwang64/VegaTV/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

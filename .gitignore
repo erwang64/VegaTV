@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Clés de signature des mises à jour : ne jamais les commiter
+*.key
+*.key.pub
