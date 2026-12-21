@@ -50,7 +50,7 @@ vérifié avec la clé publique de `tauri.conf.json`, puis installé, et VegaTV 
    l'installateur Windows, `latest.json` et l'APK Android.
 
 La clé privée de signature reste hors du dépôt. Le workflow la lit dans les secrets du dépôt
-`TAURI_SIGNING_PRIVATE_KEY` (contenu du fichier `.key`) et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+`TAURI_SIGNING_PRIVATE_KEY` (contenu du fichier `.key`, clé sans mot de passe).
 Pour un build local signé : `TAURI_SIGNING_PRIVATE_KEY=<chemin du .key> npm run tauri build`.
 
 ## Android (téléphone, tablette, Android TV)
