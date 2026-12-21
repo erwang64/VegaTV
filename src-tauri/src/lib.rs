@@ -2,6 +2,7 @@
 mod android_update;
 mod history;
 mod net;
+mod pairing;
 mod playlist;
 mod proxy;
 mod stream;
@@ -11,6 +12,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
         .manage(stream::Streams::default())
+        .manage(pairing::Pairing::default())
         .register_asynchronous_uri_scheme_protocol("vegastream", |_ctx, request, responder| {
             tauri::async_runtime::spawn(async move { responder.respond(proxy::relay(request).await) });
         });
@@ -30,7 +32,9 @@ pub fn run() {
             history::delete_history,
             stream::stream_open,
             stream::stream_read,
-            stream::stream_close
+            stream::stream_close,
+            pairing::pairing_start,
+            pairing::pairing_stop
         ]);
 
     // Android : l'APK de la release est téléchargé puis confié à l'installateur du système.
@@ -46,6 +50,8 @@ pub fn run() {
             stream::stream_open,
             stream::stream_read,
             stream::stream_close,
+            pairing::pairing_start,
+            pairing::pairing_stop,
         android_update::download_update,
         android_update::install_update
     ]);

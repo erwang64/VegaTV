@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { PhonePairing, type PairedPlaylist } from "../components/PhonePairing";
 import { Button, Field, Page } from "../components/ui";
+import { platform } from "../lib/platform";
 import { authenticate, normalizeServer, parsePlaylistUrl, type XtreamCredentials } from "../lib/xtream";
 
 export function XtreamForm({
@@ -39,19 +41,19 @@ export function XtreamForm({
     setPassword(parsed.password);
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit(event?: FormEvent, values = { name, server, username, password }) {
+    event?.preventDefault();
     setError("");
     let creds: XtreamCredentials;
     try {
-      creds = { server: normalizeServer(server), username: username.trim(), password: password.trim() };
+      creds = { server: normalizeServer(values.server), username: values.username.trim(), password: values.password.trim() };
     } catch {
       return setError("Adresse du serveur invalide.");
     }
     setLoading(true);
     try {
       await authenticate(creds);
-      if (mounted.current) onSave({ name: name.trim() || "Ma playlist", xtream: creds });
+      if (mounted.current) onSave({ name: values.name.trim() || "Ma playlist", xtream: creds });
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -59,8 +61,28 @@ export function XtreamForm({
     }
   }
 
+  /** Playlist envoyée depuis un téléphone : on remplit le formulaire et on se connecte. */
+  function receive(playlist: PairedPlaylist) {
+    const parsed = parsePlaylistUrl(playlist.server);
+    const values = {
+      name: playlist.name || name,
+      server: parsed?.server ?? playlist.server,
+      username: parsed?.username ?? playlist.username,
+      password: parsed?.password ?? playlist.password,
+    };
+    setName(values.name);
+    setServer(values.server);
+    setUsername(values.username);
+    setPassword(values.password);
+    void submit(undefined, values);
+  }
+
+  // Sur téléphone et tablette on tape directement : le QR code sert au PC et à la TV.
+  const pairing = !initial && platform !== "mobile";
+
   return (
     <Page>
+      <div className="flex w-full flex-col items-center justify-center gap-10 lg:flex-row lg:items-start">
       <form onSubmit={submit} className="flex w-full max-w-md flex-col gap-4">
         <h1 className="text-3xl font-bold">{initial ? "Modifier la playlist" : "Ajouter une playlist"}</h1>
         <p className="text-sm text-white/50">
@@ -72,7 +94,7 @@ export function XtreamForm({
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={30}
-          autoFocus
+          autoFocus={platform === "desktop"}
           required
         />
         <Field
@@ -113,6 +135,8 @@ export function XtreamForm({
           </Button>
         )}
       </form>
+      {pairing && <PhonePairing onReceived={receive} />}
+      </div>
     </Page>
   );
 }

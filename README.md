@@ -45,8 +45,27 @@ vérifié avec la clé publique de `tauri.conf.json`, puis installé, et VegaTV 
 
 1. Changer la version dans `package.json`, `src-tauri/Cargo.toml` et `src-tauri/tauri.conf.json`, puis pousser.
 2. Créer une release GitHub avec le tag `vX.Y.Z` correspondant : le workflow `release.yml` compile, signe et y ajoute
-   l'installateur et `latest.json`.
+   l'installateur Windows, `latest.json` et l'APK Android.
 
 La clé privée de signature reste hors du dépôt. Le workflow la lit dans les secrets du dépôt
 `TAURI_SIGNING_PRIVATE_KEY` (contenu du fichier `.key`) et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 Pour un build local signé : `TAURI_SIGNING_PRIVATE_KEY=<chemin du .key> npm run tauri build`.
+
+## Android (téléphone, tablette, Android TV)
+
+Même application, empaquetée par Tauri. Il faut le SDK Android avec le NDK, et les variables `ANDROID_HOME`,
+`NDK_HOME` et `JAVA_HOME` :
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi
+npx tauri android build --apk --target aarch64 armv7
+```
+
+L'APK est signé avec la clé décrite dans `src-tauri/gen/android/keystore.properties` (non versionné) :
+`storeFile`, `storePassword`, `keyAlias`, `keyPassword`. Sur GitHub, le workflow lit les secrets
+`ANDROID_KEYSTORE_BASE64` (le fichier `.jks` encodé en base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
+et `ANDROID_KEY_PASSWORD`. Gardez une copie de la clé : sans elle, les mises à jour ne s'installent plus.
+
+Sur Android TV, les flèches de la télécommande déplacent le focus et Retour ferme ce qui est ouvert.
+Pour ajouter une playlist depuis un téléphone, l'écran d'ajout affiche un QR code : l'application ouvre un mini-serveur
+sur le Wi-Fi local, protégé par un code à 6 chiffres, et le ferme dès la playlist reçue.

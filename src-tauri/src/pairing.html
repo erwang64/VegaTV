@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>VegaTV · Ajouter une playlist</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff;
+    background: radial-gradient(circle at 50% 0%, rgba(12,192,223,.18), transparent 60%), #0b0d12; }
+  main { width: 100%; max-width: 420px; }
+  h1 { font-size: 28px; margin: 0 0 4px; font-weight: 800; letter-spacing: -.02em; }
+  h1 span { color: #0cc0df; }
+  p { color: rgba(255,255,255,.6); margin: 0 0 24px; line-height: 1.45; }
+  label { display: block; font-size: 14px; font-weight: 600; margin: 16px 0 6px; }
+  input { width: 100%; padding: 14px; font-size: 16px; color: #fff; background: #171a22;
+    border: 1px solid rgba(255,255,255,.18); border-radius: 8px; outline: none; }
+  input:focus { border-color: #0cc0df; }
+  #c { font-size: 28px; letter-spacing: .4em; text-align: center; font-weight: 700; }
+  button { width: 100%; margin-top: 24px; padding: 16px; font-size: 17px; font-weight: 700; color: #000;
+    background: #fff; border: 0; border-radius: 8px; }
+  .message { padding: 12px 14px; border-radius: 8px; background: rgba(239,68,68,.15); color: #fca5a5; margin-bottom: 8px; }
+  .done { text-align: center; }
+  .done .check { width: 72px; height: 72px; margin: 0 auto 20px; border-radius: 50%; background: #0cc0df;
+    display: flex; align-items: center; justify-content: center; font-size: 40px; color: #0b0d12; font-weight: 900; }
+  .done .message { background: none; color: rgba(255,255,255,.75); font-size: 18px; }
+  [data-state="form"] .done, [data-state="done"] form { display: none; }
+  .hint { font-size: 13px; color: rgba(255,255,255,.45); margin-top: 6px; }
+</style>
+</head>
+<body data-state="{{state}}">
+<main>
+  <h1>Vega<span>TV</span></h1>
+  <section class="done">
+    <div class="check">✓</div>
+    <div class="message">{{message}}</div>
+  </section>
+  <form method="post" action="/send" autocomplete="off">
+    <p>Ajoutez votre playlist depuis ce téléphone : elle arrive directement sur l'écran de VegaTV.</p>
+    <div class="message" id="message" hidden>{{message}}</div>
+    <label for="c">Code affiché à l'écran</label>
+    <input id="c" name="c" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+    <label for="name">Nom de la playlist</label>
+    <input id="name" name="name" placeholder="Salon, Maison…" maxlength="30">
+    <label for="server">Adresse du serveur</label>
+    <input id="server" name="server" placeholder="http://exemple.com:8080" inputmode="url" autocapitalize="off" required>
+    <div class="hint">Vous pouvez aussi coller votre lien M3U complet ici.</div>
+    <label for="username">Nom d'utilisateur</label>
+    <input id="username" name="username" autocapitalize="off" autocorrect="off">
+    <label for="password">Mot de passe</label>
+    <input id="password" name="password" type="password">
+    <button type="submit">Envoyer à la TV</button>
+  </form>
+</main>
+<script>
+  var code = new URLSearchParams(location.search).get("c");
+  if (code) document.getElementById("c").value = code;
+  var message = document.getElementById("message");
+  if (message.textContent.trim()) message.hidden = false;
+  // Lien M3U collé : on remplit les trois champs.
+  document.getElementById("server").addEventListener("change", function (e) {
+    try {
+      var url = new URL(e.target.value.trim());
+      var user = url.searchParams.get("username"), pass = url.searchParams.get("password");
+      if (user && pass) {
+        e.target.value = url.origin;
+        document.getElementById("username").value = user;
+        document.getElementById("password").value = pass;
+      }
+    } catch (_) {}
+  });
+</script>
+</body>
+</html>
