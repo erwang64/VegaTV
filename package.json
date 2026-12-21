@@ -15,6 +15,7 @@
     "@fontsource-variable/figtree": "^5.3.1",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-http": "^2.10.0",
+    "motion": "^15.0.3",
     "mpegts.js": "^1.8.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
