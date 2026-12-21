@@ -102,12 +102,28 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: npx tauri android build --apk --target aarch64 armv7
 
+      # Un seul APK, au nom fixe : …/releases/latest/download/VegaTV_android.apk vise toujours
+      # la dernière version (code Downloader sur Fire TV et Android TV, mise à jour dans l'app).
+      - name: Renommage en VegaTV_android.apk
+        run: |
+          rm -f "$RUNNER_TEMP/vegatv.jks"
+          outputs=src-tauri/gen/android/app/build/outputs/apk
+          # L'APK universel (arm64 + armv7) d'abord, pour qu'il marche sur toutes les TV.
+          apk=$(find "$outputs" -name '*universal-release.apk' | head -n 1)
+          [ -n "$apk" ] || apk=$(find "$outputs" -name '*-release.apk' | head -n 1)
+          if [ -z "$apk" ]; then
+            echo "::error::Aucun APK release trouvé après le build"
+            exit 1
+          fi
+          cp "$apk" VegaTV_android.apk
+
+      - name: Artefact du build
+        uses: actions/upload-artifact@v4
+        with:
+          name: VegaTV_android
+          path: VegaTV_android.apk
+
       - name: Ajout à la release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # Un seul APK, au nom fixe : …/releases/latest/download/VegaTV_android.apk vise toujours
-          # la dernière version (code Downloader sur Fire TV et Android TV, mise à jour dans l'app).
-          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk VegaTV_android.apk
-          gh release upload "$TAG" VegaTV_android.apk --clobber
-          rm -f "$RUNNER_TEMP/vegatv.jks"
+        run: gh release upload "$TAG" VegaTV_android.apk --clobber
