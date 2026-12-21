@@ -16,11 +16,27 @@
         "width": 1280,
         "height": 720,
         "minWidth": 380,
-        "minHeight": 600
+        "minHeight": 600,
+        "fullscreen": true,
+        "center": true
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self' 'wasm-unsafe-eval'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: http: https:",
+        "media-src": "'self' blob: vegastream: http://vegastream.localhost",
+        "connect-src": "'self' ipc: http://ipc.localhost",
+        "font-src": "'self' data:",
+        "worker-src": "'self' blob:",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "frame-src": "'none'"
+      },
+      "devCsp": null
     }
   },
   "bundle": {

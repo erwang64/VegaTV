@@ -1,3 +1,5 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence } from "motion/react";
 import React, { useState } from "react";
 import ReactDOM from "react-dom/client";
@@ -6,6 +8,16 @@ import { Intro } from "./components/Intro";
 import "./index.css";
 
 const SEEN = "vegatv.intro";
+
+// L'application s'ouvre en plein écran : F11 permet d'en sortir et d'y revenir.
+if (isTauri()) {
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "F11") return;
+    e.preventDefault();
+    const app = getCurrentWindow();
+    void app.isFullscreen().then((full) => app.setFullscreen(!full));
+  });
+}
 
 /** L'application se charge sous l'intro, jouée une fois par lancement. */
 function Root() {
