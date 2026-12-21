@@ -9,7 +9,7 @@ import "./index.css";
 
 const SEEN = "vegatv.intro";
 
-// L'application s'ouvre en plein écran : F11 permet d'en sortir et d'y revenir.
+// La fenêtre s'ouvre agrandie ; F11 passe en plein écran et en sort.
 if (isTauri()) {
   window.addEventListener("keydown", (e) => {
     if (e.key !== "F11") return;

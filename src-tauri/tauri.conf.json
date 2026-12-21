@@ -17,8 +17,8 @@
         "height": 720,
         "minWidth": 380,
         "minHeight": 600,
-        "fullscreen": true,
-        "center": true
+        "center": true,
+        "maximized": true
       }
     ],
     "security": {
