@@ -1,0 +1,13 @@
+{
+  "identifier": "mobile-capability",
+  "description": "Bouton Retour d'Android : quitter l'application depuis l'accueil",
+  "platforms": [
+    "android"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:app:allow-exit"
+  ]
+}

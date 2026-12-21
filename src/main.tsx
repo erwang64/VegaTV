@@ -1,3 +1,4 @@
+import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AnimatePresence } from "motion/react";
@@ -6,9 +7,30 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { Intro } from "./components/Intro";
 import { UpdateNotice } from "./components/UpdateNotice";
+import { isAndroid, platform } from "./lib/platform";
+import { enableSpatialNavigation } from "./lib/spatial";
 import "./index.css";
 
 const SEEN = "vegatv.intro";
+
+// Le style s'adapte : télécommande, écran tactile ou souris.
+document.documentElement.dataset.platform = platform;
+if (platform === "tv") enableSpatialNavigation();
+
+// Retour sur Android : ferme le plein écran, puis ce qui est ouvert, puis revient à la page précédente.
+if (isTauri() && isAndroid) {
+  void onBackButtonPress(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    (document.activeElement ?? document.body).dispatchEvent(escape);
+    if (escape.defaultPrevented) return;
+    if (window.location.hash && window.location.hash !== "#/") window.history.back();
+    else void exit(0);
+  });
+}
 
 // La fenêtre s'ouvre agrandie ; F11 passe en plein écran et en sort.
 if (isTauri()) {

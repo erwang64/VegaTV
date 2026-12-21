@@ -68,7 +68,7 @@ export function Combobox({
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 z-20 mt-1 w-80 max-w-[85vw] rounded border border-white/20 bg-panel shadow-2xl">
+          <div data-own-arrows className="absolute left-0 z-20 mt-1 w-80 max-w-[85vw] rounded border border-white/20 bg-panel shadow-2xl">
             <input
               autoFocus
               type="search"

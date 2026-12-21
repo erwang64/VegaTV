@@ -201,14 +201,19 @@ export function Browse({
   }, [hash]);
 
   useEffect(() => {
+    // Échap, ou Retour sur Android : ferme ce qui est ouvert, du plus haut au plus bas.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || document.fullscreenElement) return;
+      if (e.key !== "Escape" || e.defaultPrevented || document.fullscreenElement) return;
       if (playback) setPlayback(undefined);
-      else setSelected(undefined);
+      else if (selected) setSelected(undefined);
+      else if (menu) setMenu(false);
+      else if (query) setQuery("");
+      else return;
+      e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [playback]);
+  }, [playback, selected, menu, query]);
 
   // La frappe reste fluide même avec des centaines de milliers de titres.
   const deferredQuery = useDeferredValue(query.trim());
@@ -234,7 +239,7 @@ export function Browse({
     <Favorites value={favorites}>
     <div className="min-h-dvh pb-16">
       <header
-        className={`fixed inset-x-0 top-0 z-30 flex flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 transition-colors sm:px-12 ${scrolled ? "bg-night" : "bg-linear-to-b from-night/90 to-transparent"}`}
+        className={`fixed inset-x-0 top-0 z-30 flex flex-wrap items-center gap-x-8 gap-y-2 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 transition-colors sm:px-12 ${scrolled ? "bg-night" : "bg-linear-to-b from-night/90 to-transparent"}`}
       >
         <a href="#/" aria-label="Accueil">
           <Brand compact />

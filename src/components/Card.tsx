@@ -38,9 +38,9 @@ export function Card({
   const live = item.section === "live";
   return (
     <div className="group relative">
-      <button type="button" onClick={() => onOpen(item)} title={item.title} className="block w-full text-left">
+      <button type="button" onClick={() => onOpen(item)} title={item.title} className="block w-full text-left focus-visible:outline-none">
       <span
-        className={`block overflow-hidden rounded-md bg-panel ring-white/80 transition duration-200 group-hover:scale-105 group-hover:ring-2 ${live ? "aspect-video" : "aspect-2/3"}`}
+        className={`block overflow-hidden rounded-md bg-panel ring-white/80 transition duration-200 group-hover:scale-105 group-hover:ring-2 group-has-[button:focus-visible]:scale-105 group-has-[button:focus-visible]:ring-4 group-has-[button:focus-visible]:ring-vega ${live ? "aspect-video" : "aspect-2/3"}`}
       >
         <Artwork src={item.image} title={item.title} fit={live ? "contain" : "cover"} />
       </span>
@@ -55,7 +55,7 @@ export function Card({
       {/* Toujours visible si favori ou sur écran tactile, sinon au survol. */}
       <FavoriteButton
         item={item}
-        className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-pressed:opacity-100 [@media(hover:none)]:opacity-100"
+        className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-pressed:opacity-100"
       />
     </div>
   );

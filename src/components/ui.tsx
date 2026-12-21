@@ -2,8 +2,8 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react
 
 export function Page({ children }: { children: ReactNode }) {
   return (
-    <main className="relative flex min-h-dvh flex-col items-center justify-center gap-10 p-6 pt-24">
-      <div className="absolute top-5 left-6 sm:left-12">
+    <main className="relative flex min-h-dvh flex-col items-center justify-center gap-10 p-6 pt-[calc(6rem+env(safe-area-inset-top))]">
+      <div className="absolute top-[calc(1.25rem+env(safe-area-inset-top))] left-6 sm:left-12">
         <Brand />
       </div>
       {children}

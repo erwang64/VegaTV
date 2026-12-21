@@ -23,6 +23,23 @@
   }
 }
 
+/* Android 15+ dessine sous les barres système : on garde le contenu hors de l'encoche. */
+@layer base {
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* Télévision : le focus doit se voir de loin. */
+  html[data-platform="tv"] :focus-visible {
+    @apply outline-3 outline-offset-4 outline-vega;
+  }
+  /* Écran tactile : pas de surbrillance grise au toucher. */
+  html[data-platform="mobile"] * {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {

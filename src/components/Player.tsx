@@ -1,6 +1,7 @@
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import mpegts from "mpegts.js";
 import { useEffect, useRef, useState } from "react";
+import { isTV, platform } from "../lib/platform";
 import { streamUrl, type XtreamCredentials } from "../lib/xtream";
 import { dolbySupported } from "../media/core";
 import { MkvPlayer } from "../media/mkvPlayer";
@@ -49,6 +50,43 @@ export default function Player({
   const report = useRef(onProgress);
   report.current = onProgress;
   const [resumed, setResumed] = useState(0);
+  const back = useRef<HTMLButtonElement>(null);
+  // Indication brève à la télécommande : « +10 s », « Pause »…
+  const [hint, setHint] = useState("");
+
+  // Télécommande : gauche et droite avancent, OK met en pause, haut rejoint la barre du haut.
+  useEffect(() => {
+    if (!isTV) return;
+    const element = video.current!;
+    element.focus();
+    let timer: number | undefined;
+    const show = (text: string) => {
+      setHint(text);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setHint(""), 1200);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (document.activeElement !== element) return;
+      const seekable = playback.kind !== "live" && Number.isFinite(element.duration);
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && seekable) {
+        const step = e.key === "ArrowLeft" ? -10 : 10;
+        element.currentTime = Math.max(0, Math.min(element.duration - 1, element.currentTime + step));
+        show(step < 0 ? "−10 s" : "+10 s");
+      } else if (e.key === "Enter" || e.key === " " || e.key === "MediaPlayPause") {
+        if (element.paused) void element.play();
+        else element.pause();
+        show(element.paused ? "Pause" : "Lecture");
+      } else if (e.key === "ArrowUp") {
+        back.current?.focus();
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.clearTimeout(timer);
+    };
+  }, [playback.kind]);
 
   useEffect(() => {
     const element = video.current!;
@@ -206,10 +244,10 @@ export default function Player({
   }, [creds, playback]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black">
-      <video ref={video} controls autoPlay playsInline className="size-full" />
-      <div className="absolute inset-x-0 top-0 flex items-center gap-4 bg-linear-to-b from-black/80 to-transparent p-4">
-        <button type="button" onClick={onClose} autoFocus aria-label="Retour" className="text-3xl">
+    <div data-focus-scope className="fixed inset-0 z-50 bg-black">
+      <video ref={video} controls={!isTV} tabIndex={isTV ? 0 : undefined} autoPlay playsInline className="size-full outline-none" />
+      <div className="absolute inset-x-0 top-0 flex items-center gap-4 bg-linear-to-b from-black/80 to-transparent px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-4">
+        <button type="button" ref={back} onClick={onClose} autoFocus={platform === "desktop"} aria-label="Retour" className="text-3xl">
           ←
         </button>
         <span className="truncate text-lg font-bold">{playback.title}</span>
@@ -236,6 +274,12 @@ export default function Player({
           }}
           onDismiss={() => setResumed(0)}
         />
+      )}
+      {isTV && playback.kind !== "live" && <TvProgress video={video} active={!!hint} />}
+      {hint && (
+        <p role="status" className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/70 px-6 py-3 text-2xl font-bold">
+          {hint}
+        </p>
       )}
       {silent && !error && (
         <p role="status" className="absolute top-16 left-4 rounded bg-black/75 px-3 py-2 text-sm">
@@ -264,6 +308,29 @@ function ResumeNotice({ at, onRestart, onDismiss }: { at: number; onRestart: () 
       <button type="button" onClick={onRestart} className="rounded bg-white px-3 py-1.5 font-bold text-black hover:bg-white/80">
         Reprendre du début
       </button>
+    </div>
+  );
+}
+
+/** Barre de progression à la télévision, où les contrôles du navigateur ne se pilotent pas à la télécommande. */
+function TvProgress({ video, active }: { video: React.RefObject<HTMLVideoElement | null>; active: boolean }) {
+  const [state, setState] = useState({ time: 0, duration: 0, paused: false });
+  useEffect(() => {
+    const element = video.current;
+    if (!element) return;
+    const update = () => setState({ time: element.currentTime, duration: element.duration, paused: element.paused });
+    const events = ["timeupdate", "play", "pause", "durationchange"] as const;
+    events.forEach((name) => element.addEventListener(name, update));
+    return () => events.forEach((name) => element.removeEventListener(name, update));
+  }, [video]);
+  if (!(active || state.paused) || !Number.isFinite(state.duration) || state.duration <= 0) return null;
+  return (
+    <div className="absolute inset-x-0 bottom-0 flex items-center gap-4 bg-linear-to-t from-black/90 to-transparent px-10 pt-16 pb-8 text-lg tabular-nums">
+      <span>{clock(state.time)}</span>
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/25">
+        <div className="h-full bg-vega" style={{ width: `${(state.time / state.duration) * 100}%` }} />
+      </div>
+      <span>{clock(state.duration)}</span>
     </div>
   );
 }

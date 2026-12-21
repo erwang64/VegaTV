@@ -59,7 +59,7 @@ export function Rail({
             tabIndex={-1}
             aria-label={direction < 0 ? "Précédent" : "Suivant"}
             onClick={() => scroll(direction)}
-            className={`absolute inset-y-3 hidden w-12 items-center justify-center bg-night/70 text-4xl opacity-0 transition group-hover/rail:opacity-100 sm:flex ${direction < 0 ? "left-0" : "right-0"}`}
+            className={`absolute inset-y-3 hidden w-12 items-center justify-center bg-night/70 text-4xl opacity-0 transition group-hover/rail:opacity-100 sm:flex [@media(hover:none)]:hidden ${direction < 0 ? "left-0" : "right-0"}`}
           >
             {direction < 0 ? "‹" : "›"}
           </button>

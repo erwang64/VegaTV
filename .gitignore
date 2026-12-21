@@ -26,3 +26,5 @@ dist-ssr
 # Clés de signature des mises à jour : ne jamais les commiter
 *.key
 *.key.pub
+*.jks
+*.keystore
