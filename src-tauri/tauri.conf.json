@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "VegaTV",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "com.vegatv.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -32,6 +32,19 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "publisher": "VegaTV",
+    "shortDescription": "Lecteur IPTV VegaTV",
+    "longDescription": "Lecteur IPTV gratuit et open source pour comptes Xtream : TV en direct, films et séries.",
+    "category": "Video",
+    "windows": {
+      "nsis": {
+        "languages": [
+          "French"
+        ],
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
   }
 }

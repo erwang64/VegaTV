@@ -300,6 +300,7 @@ export function Browse({
                   <button type="button" onClick={onPlaylists} className="block w-full px-4 py-2 text-left hover:bg-white/10">
                     Mes playlists
                   </button>
+                  <p className="mt-2 border-t border-white/10 px-4 pt-3 text-xs text-white/40">VegaTV version {__APP_VERSION__}</p>
                 </div>
               </>
             )}
