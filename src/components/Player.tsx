@@ -1,3 +1,4 @@
+import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import mpegts from "mpegts.js";
 import { useEffect, useRef, useState } from "react";
 import { streamUrl, type XtreamCredentials } from "../lib/xtream";
@@ -46,9 +47,14 @@ export default function Player({
     setError("");
     setSilent(false);
 
-    const fail = () => !cancelled && setError(UNREADABLE);
+    // Détail technique affiché sous l'erreur : indique si le problème vient du codec, du réseau ou du conteneur.
+    let detail = `format ${playback.ext}`;
+    const fail = (reason?: unknown) => {
+      if (reason instanceof Error) detail += `, ${reason.message}`;
+      if (!cancelled) setError(`${UNREADABLE}\n(${detail})`);
+    };
     // Certains flux ne répondent jamais : sans cela l'écran resterait noir.
-    const startTimer = window.setTimeout(fail, START_TIMEOUT_MS);
+    const startTimer = window.setTimeout(() => fail(new Error("délai dépassé")), START_TIMEOUT_MS);
 
     function openTs(url: string) {
       stream?.destroy();
@@ -64,7 +70,10 @@ export default function Player({
         if (retries++ >= MAX_RETRIES) return fail();
         retryTimer = window.setTimeout(() => openTs(url), 3000);
       };
-      stream.on(mpegts.Events.ERROR, retry);
+      stream.on(mpegts.Events.ERROR, (_t: string, info: string) => {
+        detail += `, ${info}`;
+        retry();
+      });
       if (live) stream.on(mpegts.Events.LOADING_COMPLETE, retry);
       stream.attachMediaElement(element);
       stream.load();
@@ -80,15 +89,20 @@ export default function Player({
       if (cancelled) return;
       if (playback.ext === "ts" && mpegts.isSupported()) return openTs((tsUrl = url));
       if (playback.ext === "mkv" && !dolbySupported()) {
-        mkv = new MkvPlayer(element, url, fail);
+        mkv = new MkvPlayer(element, url, (e) => fail(e instanceof Error ? e : new Error(String(e))));
         // Si l'examen échoue, le navigateur tente sa chance.
-        const result = await mkv.start().catch(() => undefined);
+        const result = await mkv.start().catch((e: Error) => {
+          detail += `, examen MKV: ${e?.message ?? e}`;
+          return undefined;
+        });
         if (cancelled) return;
         if (result?.started) return play();
+        detail += `, codec ${result?.info?.video || "?"}/${result?.info?.audio || "?"}, convertible ${result?.info?.convertible}`;
         mkv.destroy();
         mkv = undefined;
       }
-      element.src = url;
+      // Application : la webview refuse les adresses http, Rust relaie le flux.
+      element.src = isTauri() ? convertFileSrc(url, "vegastream") : url;
       play();
     }
 
@@ -104,7 +118,11 @@ export default function Player({
         if (!element.paused && decoded === 0) setSilent(true);
       }, 4000);
     };
-    const onMediaError = () => !stream && element.getAttribute("src") && fail();
+    const onMediaError = () => {
+      if (stream || !element.getAttribute("src")) return;
+      const e = element.error;
+      fail(new Error(`erreur média ${e?.code ?? "?"} ${e?.message ?? ""}`.trim()));
+    };
     const lateTimer = live ? window.setInterval(() => setLate(lost() > LATE_SECONDS), 1000) : undefined;
     goLive.current = () => {
       const behind = lost();
@@ -169,7 +187,7 @@ export default function Player({
         </p>
       )}
       {error && (
-        <p role="alert" className="absolute inset-x-6 top-1/2 mx-auto max-w-lg -translate-y-1/2 rounded bg-panel p-5 text-center">
+        <p role="alert" className="absolute inset-x-6 top-1/2 mx-auto max-w-lg -translate-y-1/2 whitespace-pre-line rounded bg-panel p-5 text-center">
           {error}
         </p>
       )}

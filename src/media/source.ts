@@ -10,8 +10,11 @@ export interface Source {
 }
 
 export class HttpError extends Error {
-  constructor(readonly status: number) {
-    super(`HTTP ${status}`);
+  constructor(
+    readonly status: number,
+    reason?: string,
+  ) {
+    super(reason ? `HTTP ${status} : ${reason}` : `HTTP ${status}`);
   }
 }
 
@@ -21,10 +24,13 @@ let streams = 0;
 async function openNative(url: string, start: number, signal: AbortSignal): Promise<Source> {
   const id = ++streams;
   const close = () => void invoke("stream_close", { id });
-  const { status, length } = await invoke<{ status: number; length: number | null }>("stream_open", { id, url, start });
+  const { status, length, reason } = await invoke<{ status: number; length: number | null; reason: string | null }>(
+    "stream_open",
+    { id, url, start },
+  );
   if (status < 200 || status > 299 || (start > 0 && status !== 206)) {
     close();
-    throw new HttpError(status);
+    throw new HttpError(status, reason ?? undefined);
   }
   signal.addEventListener("abort", close, { once: true });
   if (signal.aborted) close();

@@ -25,26 +25,22 @@ pub struct Streams(Mutex<HashMap<u32, Arc<Stream>>>);
 pub struct Opened {
     status: u16,
     length: Option<u64>,
+    /// Texte du serveur quand il refuse.
+    reason: Option<String>,
 }
 
 // Les messages d'erreur ne reprennent jamais l'URL : elle contient le mot de passe.
 #[tauri::command]
 pub async fn stream_open(streams: State<'_, Streams>, id: u32, url: String, start: u64) -> Result<Opened, String> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|_| "client")?;
-    let mut request = client.get(url);
-    if start > 0 {
-        request = request.header("Range", format!("bytes={start}-"));
+    let range = (start > 0).then(|| format!("bytes={start}-"));
+    let response = crate::net::get(&url, range).await?;
+    let status = response.status().as_u16();
+    if !response.status().is_success() {
+        return Ok(Opened { status, length: None, reason: Some(crate::net::reason(response).await) });
     }
-    let response = request.send().await.map_err(|_| "connexion")?;
-    let opened = Opened { status: response.status().as_u16(), length: response.content_length() };
-    if response.status().is_success() {
-        let stream = Stream { response: tokio::sync::Mutex::new(response), closed: Notify::new() };
-        streams.0.lock().map_err(|_| "état")?.insert(id, Arc::new(stream));
-    }
+    let opened = Opened { status, length: response.content_length(), reason: None };
+    let stream = Stream { response: tokio::sync::Mutex::new(response), closed: Notify::new() };
+    streams.0.lock().map_err(|_| "état")?.insert(id, Arc::new(stream));
     Ok(opened)
 }
 
