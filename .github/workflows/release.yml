@@ -64,10 +64,13 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
-
+      # Le SDK Android est déjà installé sur les machines Ubuntu de GitHub ($ANDROID_HOME).
       - name: NDK et plateforme Android
-        run: sdkmanager "ndk;29.0.14206865" "platforms;android-37.0" "build-tools;36.0.0"
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "ndk;29.0.14206865" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -94,7 +97,6 @@ jobs:
 
       - name: APK
         env:
-          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
